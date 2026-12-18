@@ -151,11 +151,17 @@ someone reloads the tab and reconnects. What fills it, measured over many crashe
 - **One generator per browser profile.** Every tab of a profile holds the whole store and writes it back as one payload
   with no lock between tabs: two builder tabs in one profile overwrite each other's collections. Parallel runs need a
   separate profile (its own storage, settings and MCP key) per instance.
-- **The builder tab stays in front.** Browsers slow down, freeze or discard background tabs to save memory, and a
-  frozen tab drops off the bridge mid-run. Keep each instance the active tab of its own window, not minimized, and add
-  the builder's site to the browser's "always keep active" / "never put to sleep" list (Chrome: Performance > Memory
-  Saver; Edge: System and performance, efficiency mode off). These are the user's browser settings: ask, never change
-  them.
+- **The builder tab stays in front, and the browser never puts it to sleep** (best practice, recommended by SBP's
+  developer). Browsers slow down, freeze or discard background tabs to save memory, and a frozen or discarded tab drops
+  off the bridge mid-run. Before the first unattended run, ask the user to set this once in each browser that runs SBP:
+  - **Chrome:** Settings > Performance > Memory Saver > "Always keep these sites active" > Add: the builder's site
+    (e.g. `builder.algotradingspace.com` or `sbp.forexsb.com`).
+  - **Edge:** Settings > System and performance > "Never put these sites to sleep" > Add: the builder's site; and turn
+    efficiency mode off.
+  - Keep each instance the active tab of its own window, and the window not minimized (behind another window is fine).
+
+  These are the user's browser settings: ask them to do it, never change them yourself. The bridge cannot tell whether
+  a tab is in front, so when a tab drops off while the PC is idle and nothing crashed, suspect a sleeping tab first.
 - **`threadCount` up to 4, and the PC's cores free.** A starved tab drops off the bridge just like a crashed one.
 - **A new instance starts with the app's defaults**, not yours: capacity, sort, correlation removal and the destructive
   switch live in each browser's storage. Set them (`pv2.py coll 100 0 0 "Return to drawdown"`) before its first run.
