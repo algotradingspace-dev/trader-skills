@@ -19,7 +19,8 @@ through SBP's own **Sai MCP server**, in a browser tab of your own.
   and anything that fills inside a bar, never 1-minute OHLC), equal settings, per-year and per-broker comparison and
   the spread-filter caveat.
 - **Scripts** (Python 3.9+, standard library only): `sbp.py` (paced, locked client for scripted work),
-  `preflight.py`, `export_collection.py`, `year_table.py` (family verdict from collection exports).
+  `preflight.py`, `export_collection.py`, `year_table.py` (family verdict from collection exports),
+  `tab_mem_guard.py` (clicks the generator's Stop before the browser tab runs out of memory).
 
 - **Call shapes** (`skills/sbp-app/references/api.md`): what the server's documentation leaves out and scripts verified:
   the transport, HTTP 429 and 504, paging a long state, the generator's data check, the Data Horizon read-back,

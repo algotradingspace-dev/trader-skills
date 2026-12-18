@@ -130,6 +130,44 @@ Do NOT use for:
 - **Compile quota.** `ui_export_expert` compiles on the server against an hourly quota. `ui_inspect_expert` checks a
   strategy first without spending quota; reuse compiled files (`ui_fetch_expert`).
 
+### Keep the tab alive (browser memory)
+
+Everything the builder does happens inside one browser tab, and the browser gives a tab's JavaScript about 4.6 GB
+however much RAM the PC has. Past that the tab shows "Out of Memory", drops off the bridge, and the run is lost until
+someone reloads the tab and reconnects. What fills it, measured over many crashes:
+
+- **The collection store.** Every collection of every market, in every timeframe, sits in the tab's memory all the
+  time, not only the one you work on. Keep the capacity at 100 at most (above) and empty collections you no longer use
+  (export first). A store of about 12,600 strategies left so little room that ordinary generations crashed the tab.
+- **Fast-accepting templates.** A template that accepts thousands of strategies a minute grows memory by gigabytes in
+  seconds. Measured: a limit-order template at round-number levels took a tab from 1.5 GB to 4.7 GB in 9 seconds,
+  twice, and crashed it 12-16 seconds after the start. Watch the first minute of any new template; one that accepts
+  that fast is also usually a sign the criteria let almost anything through.
+- **Long generations.** Prefer several 10-15 minute generations over one long one: each ends with its collection saved.
+- **Guard every unattended generation.** `scripts/tab_mem_guard.py --limit 3.3 --browser chrome` (or `msedge`; `--ssh
+  HOST` when the browser is on another Windows PC), started in the background right before the generator, reads the
+  browser's largest process every few seconds and clicks the generator's Stop above the limit: the run ends with what
+  it kept and the tab lives. It samples, so it cannot save a tab from a template that adds 3 GB between two readings.
+- **One generator per browser profile.** Every tab of a profile holds the whole store and writes it back as one payload
+  with no lock between tabs: two builder tabs in one profile overwrite each other's collections. Parallel runs need a
+  separate profile (its own storage, settings and MCP key) per instance.
+- **The builder tab stays in front, and the browser never puts it to sleep** (best practice, recommended by SBP's
+  developer). Browsers slow down, freeze or discard background tabs to save memory, and a frozen or discarded tab drops
+  off the bridge mid-run. Before the first unattended run, ask the user to set this once in each browser that runs SBP:
+  - **Chrome:** Settings > Performance > Memory Saver > "Always keep these sites active" > Add: the builder's site
+    (e.g. `builder.algotradingspace.com` or `sbp.forexsb.com`).
+  - **Edge:** Settings > System and performance > "Never put these sites to sleep" > Add: the builder's site; and turn
+    efficiency mode off.
+  - Keep each instance the active tab of its own window, and the window not minimized (behind another window is fine).
+
+  These are the user's browser settings: ask them to do it, never change them yourself. The bridge cannot tell whether
+  a tab is in front, so when a tab drops off while the PC is idle and nothing crashed, suspect a sleeping tab first.
+- **`threadCount` up to 4, and the PC's cores free.** A starved tab drops off the bridge just like a crashed one.
+- **A new instance starts with the app's defaults**, not yours: capacity, sort, correlation removal and the destructive
+  switch live in each browser's storage. Set them (`pv2.py coll 100 0 0 "Return to drawdown"`) before its first run.
+- **A script that owns the device blocks everything queued behind it.** A 30-minute export holding the device made every
+  scheduled generation on that tab fail at once. Run such maintenance as a job in the same queue, or pause the queue.
+
 ### The research method
 
 One run = one template (one family of ideas) on one data cut, in its own folder with its own `RUN.md`.
@@ -165,6 +203,11 @@ builder's luck, so part of any gap is selection; the unbiased comparison is on t
   returned `canonical` criteria with what you sent: an unknown criterion id is dropped without an error.
 - The collection keeps the top `collection-capacity` records **by its sort criterion** (default: full-period net
   profit). Choose the sort on purpose; it decides what survives.
+- **Collection capacity: 100 at most** (the app's default; its card: "a capacity above 100 is rarely necessary: the extra
+  room mostly holds weaker strategies"). Every collection of every market lives in the tab's JavaScript heap (about
+  4.6 GB): a browser holding about 48 collections at 300 records each (12,600 strategies) died of "Out of Memory"
+  twice in one day, and 100 against 300 made no measurable difference on unseen data. `pv2.py` refuses to generate or to
+  set a capacity above 100. Lowering it prunes every collection: export each one first.
 - The seed is new every run and moves results more than most settings: compare settings over at least three runs
   each, never one. A run that accepts nothing is a normal outcome.
 - Before every start read `generator-data-summary` and refuse to start unless it shows the training window.
@@ -289,6 +332,8 @@ pages, handles and state keys in `references/mcp-operation.md`.
 - **A misspelt criterion id.** Dropped silently; compare the `canonical` document with what you sent.
 - **Lowering collection capacity or switching similar-rule detection on with records present.** Both can prune every
   market's collection; export first.
+- **A collection capacity above 100**, or old collections left in the store: the whole store sits in the tab's memory.
+- **An unguarded or hour-long generation**, or a new template run unattended before watching its first minute.
 - **Two drivers on one tab**, or a documentation crawl beside a running job on the same key.
 - **Driving the wrong tab** when several are online. Select yours by label (`SBP_DEVICE`).
 - **Reading prose instead of state**, or reading before `busy` is false.
@@ -308,6 +353,7 @@ pages, handles and state keys in `references/mcp-operation.md`.
 | `references/bridge-limits.md` | Rate limits, the circuit breaker, plan gates: which failure is which, how long to wait, what `sbp.py` does | A 429, a lockout or a refused call |
 | `assets/RUN.template.md` | The run plan and log | Step 0 |
 | `scripts/sbp.py` | Paced, locked client for the Sai MCP server | Any scripted work |
+| `scripts/tab_mem_guard.py` | Clicks the generator's Stop before the browser tab runs out of memory | Every unattended generation |
 | `scripts/preflight.py`, `scripts/export_collection.py`, `scripts/year_table.py` | Pre-flight, collection export, family verdict | Steps 1, 3–5 |
 | `references/goals.md` | The goal file, what to weigh for each decision, the gate, selection, sizing to loss limits, the loop, the report | A stated goal |
 | `scripts/goal.py`, `goal-fields.json` | The goal's bookkeeping: `new`, `note`, `solve`, `run`, `status`. Decides nothing | A stated goal |

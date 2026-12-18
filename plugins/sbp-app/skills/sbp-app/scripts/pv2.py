@@ -177,6 +177,9 @@ def gen(s, variant, sym, minutes):
     else:
         raise SystemExit(f'market not loaded: {v.get("generator-market-full")} | {v.get("generator-data-summary")}')
     log('gen', variant + TAG, sym, '|', v.get('generator-data-summary'), '| collection before', v.get('generator-target-collection-count'))
+    cap = int(str(v.get('generator-target-collection-count') or '0 / 0').split('/')[-1].strip().replace(',', '') or 0)
+    if cap > MAX_CAP:   # a large store keeps the tab near its heap limit; lower the capacity first (export, then prune)
+        raise SystemExit(f'collection capacity {cap} > {MAX_CAP}: lower it first (pv2.py coll {MAX_CAP} ...)')
     # the generator must end at the cut: nothing after it may be seen. The summary names the LAST BAR's day, which is the cut
     # itself on H1 ("Jan 1, 2022") and the day before on M30 (last bar 23:30); accept the cut or up to 4 days before it.
     m_to = re.search(r'to: (\w{3} \d{1,2}, \d{4})', v.get('generator-data-summary') or '')
@@ -215,7 +218,11 @@ def gen(s, variant, sym, minutes):
     log('done', variant + TAG, sym, f'{round((time.time() - t0) / 60, 1)} min', json.dumps(stats), '| new records', len(new))
 
 
+MAX_CAP = 100   # at most 100 strategies per collection: the whole store lives in the tab's JavaScript heap
+
+
 def coll(s, cap, similar, resolve, sort):
+    if int(cap) > MAX_CAP: raise SystemExit(f'collection capacity {cap} refused: at most {MAX_CAP}')
     s.ui('ui_navigate', destination='collection')
     v = s.ui('ui_inspect', view='state')['data']['values']
     if not v.get('collection-correlation-expanded'): s.ui('ui_click', target='toggle-collection-correlation')
