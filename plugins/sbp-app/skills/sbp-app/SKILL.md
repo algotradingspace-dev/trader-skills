@@ -165,6 +165,11 @@ builder's luck, so part of any gap is selection; the unbiased comparison is on t
   returned `canonical` criteria with what you sent: an unknown criterion id is dropped without an error.
 - The collection keeps the top `collection-capacity` records **by its sort criterion** (default: full-period net
   profit). Choose the sort on purpose; it decides what survives.
+- **Collection capacity: 100 at most** (the app's default; its card: "a capacity above 100 is rarely necessary: the extra
+  room mostly holds weaker strategies"). Every collection of every market lives in the tab's JavaScript heap (about
+  4.6 GB): a browser holding about 48 collections at 300 records each (12,600 strategies) died of "Out of Memory"
+  twice in one day, and 100 against 300 made no measurable difference on unseen data. `pv2.py` refuses to generate or to
+  set a capacity above 100. Lowering it prunes every collection: export each one first.
 - The seed is new every run and moves results more than most settings: compare settings over at least three runs
   each, never one. A run that accepts nothing is a normal outcome.
 - Before every start read `generator-data-summary` and refuse to start unless it shows the training window.

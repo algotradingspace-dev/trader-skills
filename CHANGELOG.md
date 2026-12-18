@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Changed
+- **sbp-app 0.3.4: at most 100 strategies per collection.** The whole collection store lives in the builder tab's
+  JavaScript heap; a browser with about 12,600 stored strategies (48 collections at 300) died of Out of Memory twice in
+  a day, and 100 against 300 made no measurable difference on unseen data. `pv2.py` refuses to generate or to set a
+  capacity above 100; SKILL.md and `references/settings-and-defaults.md` recommend 100 at most (was 300-1000).
 - **sbp-app 0.3.3: the bridge's rate limit and circuit breaker.** New `references/bridge-limits.md`: a 429 /
   `rate_limited` (wait `retryAfter`, then one call), "Circuit breaker is open" (stop for minutes, one probe), a
   connection blip and a plan gate (never retry) are four different answers. `scripts/sbp.py` now holds every process

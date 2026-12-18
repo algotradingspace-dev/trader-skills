@@ -50,7 +50,7 @@ a "pause after exit" is on.
 
 | Setting | Option id | Default | Recommended | Note |
 |---|---|---|---|---|
-| Capacity | `collection-capacity` | 100 | as needed (300–1000) | Global: lowering it prunes every market's collection |
+| Capacity | `collection-capacity` | 100 | 100 at most | Global: lowering it prunes every market's collection; the whole store sits in the tab's heap (above 100 the tab ran out of memory) |
 | Sort by | `collection-sort-by` | net profit | return to drawdown | Decides which records survive the trim |
 | Detect similar trading rules | `collection-detect-similar-rules` | off | on, or count ideas afterwards | Switching it on with records present can prune; export first |
 | Resolve correlations automatically | `collection-resolve-correlations` | varies | **off** during recalculation | Removes records while recalculating |
