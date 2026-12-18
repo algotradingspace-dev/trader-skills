@@ -7,6 +7,11 @@
   JavaScript heap; a browser with about 12,600 stored strategies (48 collections at 300) died of Out of Memory twice in
   a day, and 100 against 300 made no measurable difference on unseen data. `pv2.py` refuses to generate or to set a
   capacity above 100; SKILL.md and `references/settings-and-defaults.md` recommend 100 at most (was 300-1000).
+  New section "Keep the tab alive (browser memory)": what fills the tab (the whole store, fast-accepting templates such
+  as round-number limit orders, long generations), one generator per browser profile, the tab in front, threads, a new
+  instance's defaults, and a device-owning script blocking the queue. New `scripts/tab_mem_guard.py`: reads the
+  browser's largest process (Windows, macOS, Linux, or a Windows PC over ssh) and clicks the generator's Stop above a
+  limit.
 - **sbp-app 0.3.3: the bridge's rate limit and circuit breaker.** New `references/bridge-limits.md`: a 429 /
   `rate_limited` (wait `retryAfter`, then one call), "Circuit breaker is open" (stop for minutes, one probe), a
   connection blip and a plan gate (never retry) are four different answers. `scripts/sbp.py` now holds every process
