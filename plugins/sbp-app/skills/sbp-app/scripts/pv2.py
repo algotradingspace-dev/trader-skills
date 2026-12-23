@@ -24,6 +24,7 @@ HERE = os.path.abspath(os.environ.get('PV2_RUN') or os.getcwd())   # the run fol
 sys.path.insert(0, SKILL)
 from sbp import Sbp
 from export_collection import export, slug
+import rules, preflight
 
 SERVER, PER = os.environ.get('PV2_SERVER') or sys.exit('set PV2_SERVER to the data server as the builder names it'), os.environ.get('PV2_PERIOD') or sys.exit('set PV2_PERIOD (H1, M30, ...)')   # new pairs: imported MetaQuotes data (imported data only)
 TZ2 = '(GMT+02:00) Helsinki, Kiev, Riga, Sofia, Tallinn, Vilnius'
@@ -164,6 +165,27 @@ def build(variant, minutes):
 
 def gen(s, variant, sym, minutes):
     doc = build(variant, minutes)
+    # Generate only what MetaTrader reproduces (rules.py): no cross or market quoted in another currency, no feature
+    # found not to match, a Max Spread cap at least the server's Minimum spread, and builder costs equal to the tester's.
+    # Exceptions are written reasons in the run config (or the environment), never silent.
+    own = os.path.join(HERE, 'config', 'conservative.config.json')   # the run config: where exceptions are written
+    rc = dict(json.load(open(own if os.path.exists(own) else os.path.join(SKILL, '..', 'assets', 'conservative.config.json'))))
+    for k, e in (('feature_match_exception', 'PV2_FEATURE_EXCEPTION'), ('cost_exception', 'PV2_COST_EXCEPTION'),
+                 ('market_exception', 'PV2_MARKET_EXCEPTION'), ('fidelity', 'PV2_FIDELITY')):
+        if os.environ.get(e): rc[k] = os.environ[e]
+    okm, why = rules.market_matches_mt5(sym)
+    if not okm and not rc.get('market_exception'):
+        raise SystemExit(why + '. Pick a pair with the account currency, or set "market_exception": "<why>" in the run config.')
+    rules.template_gate(doc, rc)
+    cur, _ = preflight.symbol_settings(s, SERVER, sym)
+    st = cur.get('settings') or {}
+    why = rules.max_spread_issue(doc, st.get('minSpread'))
+    if why and not rc.get('feature_match_exception'):
+        raise SystemExit(f'{SERVER} {sym}: {why} Or set "feature_match_exception": "<why>" in the run config.')
+    bad = rules.cost_issues(SERVER, sym, st)
+    if bad and not rc.get('cost_exception'):
+        raise SystemExit(f'{SERVER} {sym}: the builder\'s costs are not the tester\'s: ' + '; '.join(bad) +
+                         '. Set them with symbol_costs.py, or "cost_exception": "<why>" in the run config.')
     json.dump(doc, open(os.path.join(HERE, 'config', f'{variant}{TAG}-{sym}.config.json'), 'w'), indent=1)
     horizon(s, 'train')   # a failed years step once left the window on 2024 and two markets were generated on it
     s.ui('ui_navigate', destination='generator')

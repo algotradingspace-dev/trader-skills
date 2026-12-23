@@ -3,6 +3,18 @@
 ## [Unreleased]
 
 ### Changed
+- **sbp-app 0.4.0: generate and test only what MetaTrader reproduces.** Builder versus MetaTrader 5 on the same imported
+  data, trade by trade, on three brokers' data: what matches and what does not is now a rule (SKILL.md rule 11, table in
+  `references/metatrader-backtest.md`). `scripts/rules.py`: `market_matches_mt5` refuses forex crosses and indices or
+  metals quoted in another currency (the builder converts at one fixed rate; account currency from `SBP_ACCOUNT_CCY`),
+  `template_gate` refuses a trailing stop with a level entry and ATR break-even, `max_spread_issue` a Max Spread cap
+  under the Minimum spread, `cost_issues` builder costs that differ from the tester's; `screen_items` and
+  `symbols_matching` for Multi Market, robustness and MetaTrader steps. `pv2.py gen` refuses all of them unless the run
+  config writes why (`market_exception`, `feature_match_exception`, `cost_exception`). New `scripts/mql5/CostProbe.mq5`
+  and `scripts/tester_costs.py` measure what a tester charges per symbol into a reference (`SBP_TESTER_COSTS`, default
+  `~/.config/sbp-app/tester-costs.json`; format `assets/tester-costs.example.json`); new `scripts/symbol_costs.py` reads,
+  compares and sets the builder's Symbol Settings to it and reads them back. `preflight.symbol_settings()`. The template
+  fidelity step compares matched trades and aims at 1–2 % (was net profit within ±25 %). `__pycache__` no longer tracked.
 - **sbp-app 0.3.4: at most 100 strategies per collection.** The whole collection store lives in the builder tab's
   JavaScript heap; a browser with about 12,600 stored strategies (48 collections at 300) died of Out of Memory twice in
   a day, and 100 against 300 made no measurable difference on unseen data. `pv2.py` refuses to generate or to set a
