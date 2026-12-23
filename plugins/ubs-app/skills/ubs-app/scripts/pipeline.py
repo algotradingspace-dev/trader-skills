@@ -106,10 +106,12 @@ class Pipe:
     def select(s):
         run = s.st['run']
         s.ubs(lambda u: u.call('ubs_api_post', path=f'/api/runs/{run}/select', body={}, limit=3000))
-        c = js(s.ubs(lambda u: u.call('ubs_api_get', path=f'/api/runs/{run}/candidates', full=True, limit=400000)))
-        ids = [x['id'] for x in c.get('candidates', [])]
+        # the whole candidate list can pass the tool's ~100 KB answer cap (a large run's list does): ask for the ids only
+        ids = js(s.ubs(lambda u: u.call('ubs_api_get', path=f'/api/runs/{run}/candidates', select='candidates.id', limit=400000)))
+        c = js(s.ubs(lambda u: u.call('ubs_api_get', path=f'/api/runs/{run}/candidates', select='eligible|total|dropped', limit=3000)))
+        ids = ids if isinstance(ids, list) else []
         s.st['candidates'] = ids
-        s.mark('select', candidates=ids, **{k: c.get(k) for k in ('eligible', 'total', 'dropped') if k in c})
+        s.mark('select', candidates=ids, **{k: c.get(k) for k in ('eligible', 'total', 'dropped') if isinstance(c, dict) and k in c})
         if not ids: s.fail('the selection kept no candidate')
 
     def stress(s):
@@ -256,7 +258,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('tag'); ap.add_argument('--payload'); ap.add_argument('--batch-config'); ap.add_argument('--run')
     ap.add_argument('--dir', default='.'); ap.add_argument('--host'); ap.add_argument('--hours', type=float, default=16)
-    ap.add_argument('--status', action='store_true'); ap.add_argument('--min-pf', type=float, default=1.5, help='profit factor floor, hold-out and full history'); ap.add_argument('--min-quality', type=float, default=95.0, help='History Quality floor for real-tick reports, %% (default 95)'); ap.add_argument('--render', help='re-read a saved raw scorecard and print the table')
+    ap.add_argument('--status', action='store_true'); ap.add_argument('--min-pf', type=float, default=1.5, help='profit factor floor, hold-out and full history'); ap.add_argument('--min-quality', type=float, default=95.0, help='History Quality floor for real-tick reports, %%'); ap.add_argument('--render', help='re-read a saved raw scorecard and print the table')
     a = ap.parse_args(); MIN_QUALITY = a.min_quality; MIN_PF = a.min_pf
     if a.render:
         r = json.load(open(a.render)); res = summarise(r); res['raw'] = os.path.basename(a.render)

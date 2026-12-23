@@ -1,0 +1,25 @@
+{
+ "_about": "Where your Theory of Edge Studio lives. Copy to host.json (or point TOE_HOST_JSON at your copy), fill in, then run `toe.py version` and `toe.py deploy`. A run's symbol, families, session, engine and windows are arguments of the scripts, not settings here.",
+ "host": "studio-pc",
+ "pc": {
+  "dir": "C:\\Users\\<user>\\toe-app",
+  "python": "C:\\Users\\<user>\\toe-app\\venv\\Scripts\\python.exe",
+  "app_exe": "C:\\Users\\<user>\\apps\\TheoryOfEdge-1.4.2\\TheoryOfEdge.exe",
+  "version": "",
+  "docs": "C:\\Users\\<user>\\Documents\\Theory of Edge CFD",
+  "data": "%APPDATA%\\MetaQuotes\\Terminal\\Common\\Files\\TheoryOfEdge\\data",
+  "export_terminal": "C:\\MT5\\toe-export",
+  "export_expert": "TheoryOfEdge\\TheoryOfEdgeExport.ex5",
+  "cpu_mask": "0x00FF0000"
+ },
+ "_fields": {
+  "host": "ssh config name of the Windows PC (OpenSSH Server, PowerShell)",
+  "dir": "where `deploy` puts the drivers and run-in-session.ps1",
+  "python": "a Python 3 on the PC with pywinauto, mss and psutil (a venv)",
+  "version": "leave empty to read the exe's ProductVersion; set it if that is missing",
+  "docs": "the Studio's documents folder (results\\, logs\\run-history.jsonl, studio-prefs.json)",
+  "data": "the Studio's data folder (the export expert writes there)",
+  "export_terminal": "a PORTABLE MetaTrader 5 used only for data exports, with the vendor's export expert installed",
+  "cpu_mask": "cores for the Studio and the export terminal, as a hex affinity mask"
+ }
+}

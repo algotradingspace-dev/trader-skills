@@ -1,0 +1,106 @@
+{
+ "_about": "Generate only what matches MetaTrader: until the Studio's differences are fixed, use only settings and values that were shown to give the same trades in MetaTrader. scripts/match_rules.py reads this file and generate.py applies it. A value that is neither allowed nor refused here was never compared and is refused until a fidelity check (the Studio's trades against MetaTrader's on real ticks, same data and window, trade by trade) says it matches; then move it to 'allowed' with the evidence. Switch a rule off for one campaign only with a written reason: --market-match-exception (symbol) or --feature-match-exception (genome values, costs).",
+ "evidence": "Checked by the authors on Studio 1.4.2: 70 strategies, one broker's 2023 data, MetaTrader real ticks at History Quality >= 95 %, every trade of the Studio matched to MetaTrader's. 'Same exit' = share of matched trades that left at the same minute; 'ratio' = (Studio net + the money MetaTrader lost or won on different exits) / Studio net, on the quote-USD pairs, where no conversion is involved. Re-check on your broker and version.",
+ "symbols": {
+  "allowed": [
+   "EURUSD",
+   "GBPUSD",
+   "AUDUSD",
+   "NZDUSD"
+  ],
+  "why": "Finding 4: the Studio converts a profit in another currency to USD at one fixed rate for the whole file; MetaTrader converts each closing deal at the conversion pair's price at that moment. Quote-USD pairs need no conversion: 47 strategies, MetaTrader/Studio 1.06. USD-first pairs (USDJPY, USDCHF, USDCAD) are converted: 17 strategies, the conversion moved +12,447 USD on a Studio net of 96,388 (cancelled only by chance by -20,239 of exit events). Crosses: 6 strategies, MetaTrader/Studio 0.89. Indices, metals, energy: never compared."
+ },
+ "direction": {
+  "allowed": [
+   "Both",
+   "LongOnly"
+  ],
+  "refused": {
+   "ShortOnly": {
+    "short": "short-only: the Studio checks short stops on the bid",
+    "evidence": "Finding 1: the Studio checks a short's stop and trailing stop on the bid, MetaTrader on the ask. 32 ShortOnly strategies: 91.9 % same exit, exit events -41,455 USD; on quote-USD pairs ratio median 0.88, worst 0.68."
+   }
+  },
+  "residual": "Both carries the same short-side gap on its shorts: 36 strategies, 96.9 % same exit, quote-USD ratio median 0.96, worst 0.78. Allowed by default; refuse it here if you says so. LongOnly: 2 strategies, 99.9 % same exit, ratio 1.00."
+ },
+ "trail": {
+  "allowed": [
+   "None",
+   "AtrStep",
+   "Chandelier",
+   "Breakeven"
+  ],
+  "refused": {
+   "Vwap": {
+    "short": "VWAP trailing stop exits differ from MetaTrader",
+    "evidence": "16 strategies: 91.7 % same exit, MetaTrader/Studio 0.91; on quote-USD pairs ratio median 0.87, worst 0.68 (0.70 with ShortOnly). The other trails: None 97.2 %, Breakeven 96.9 %, Chandelier 95.8 %, AtrStep 94.7 % same exit."
+   }
+  }
+ },
+ "order": {
+  "allowed": [
+   "Market"
+  ],
+  "refused": {
+   "Limit": {
+    "short": "limit entry: fills MetaTrader does not get",
+    "evidence": "Finding 2: limit entries fill in the Studio where MetaTrader's limit order is not filled, and the Studio charges no spread on them. 13 strategies: 228 trades the Studio made and MetaTrader did not (198 of 5,307 on quote-USD pairs); market entries: 2 of 20,846."
+   }
+  },
+  "why": "A genome without ORD enters at market. ORD=Limit:x is a limit entry. Any other ORD value was never compared."
+ },
+ "stop": {
+  "allowed": [
+   "AtrMult"
+  ],
+  "why": "Every compared strategy had SL=AtrMult."
+ },
+ "families": {
+  "compared": [
+   "Orb",
+   "NoiseArea",
+   "VwapPullback",
+   "OvernightBias",
+   "IbBreak",
+   "PriorDayBreak",
+   "Gap",
+   "EarlyMomentum",
+   "Squeeze",
+   "RsiRevert",
+   "VwapCross",
+   "TsMomentum",
+   "OnSweep",
+   "OpenDrive",
+   "LastHalfHour",
+   "GammaHedge",
+   "PriorExtremeFade",
+   "H4Break",
+   "WilliamsVB",
+   "WyckoffSpring",
+   "OpenRetest",
+   "VwapBands",
+   "IntradaySeason",
+   "KeltnerBreak",
+   "OnRangeBreak",
+   "MultiDayRevert",
+   "CdlDoji",
+   "CdlEngulfing",
+   "CdlPiercing",
+   "CdlSoldiers"
+  ],
+  "not_compared_ids": [
+   17,
+   22,
+   23,
+   25
+  ],
+  "why": "The genome's E value of every family with at least one compared strategy (family 29 PreOpenBreak writes E=OnRangeBreak, 30 MultiDayExcess E=MultiDayRevert, 28 Patterns Cdl*). Never compared: 17 RsiDaily, 22 TurtleSoup, 23 MomentumPinball, 25 HolyGrail."
+ },
+ "filters": {
+  "note": "Filters (F1-F3) are not gated: every filter seen matched within the figures above. DailyTrend (a 90-100 day trend filter) has no history at the start of the Studio's file, so the Studio trades nothing in the first ~90 days while the EA reads older history: that touches only the start of training, never the hold-out (4 strategies, 96.4 % same exit)."
+ },
+ "costs": {
+  "why": "The Studio takes its spread from the export and has no commission unless one is typed into Setup > Costs ('Commission per lot per side'); left at 0 it trains without commission, while many brokers charge 2.5-3.5 USD per lot per side on the majors. Training costs must equal the tester's (Symbol Settings / the tester report of the broker that judges the hold-out). generate.py requires --commission-per-side and --costs-broker; train.py types the commission, reads it back and refuses to start when it differs. Spread: 'export' (the export's measured spread, the default, the same broker's ticks) or a number in price units. Swap: the Studio charges none; a strategy that closes at its session's end holds nothing overnight, so MetaTrader charges none either.",
+  "max_commission_per_side": 20
+ }
+}

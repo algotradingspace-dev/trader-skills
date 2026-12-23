@@ -2,19 +2,33 @@
 
 ## [Unreleased]
 
+### Added
+- **sqx-app 0.1.0: StrategyQuant X through its MCP server** (tested on SQX Pro build 145.3228). `scripts/gen.py` checks
+  every build config against `assets/validated.json` (your copy of `validated.example.json`: the markets, building
+  blocks, order types, exits and options that were compared with MetaTrader, plus PF >= 1.5, both sides and an entry
+  window) and against the tester's costs (`tester-costs.json`), and refuses to start a build that uses anything else;
+  `gen.py run` starts it with a memory guard that stops the build when the PC's free commit memory falls under a floor,
+  and can pin it to chosen cores. `scripts/patch_ea.py` fixes the exported EA's same-side overlap check (any side, as in
+  the SQX backtest). `variant.py`, `compare.py`, `spreadcheck.py`, `mt5_report.py` and three MQL5 exporters compare SQX
+  with MetaTrader trade by trade.
+- **toe-app 0.1.0: the Theory of Edge Studio driven through its window.** The Studio has no API, so small pywinauto
+  scripts on its PC find controls by the app's automation ids and work on a locked screen. `toe.py` (status, version,
+  options, data, export-data, affinity, dump, deploy, restart), `generate.py` (train -> filter -> robustness suite ->
+  MT5 export per family, with the tester's costs typed into the Studio and the study ended at your cut),
+  `match_rules.py` (only what matches MetaTrader: USD pairs, no short-only, no limit entries, no VWAP trailing, ATR
+  stops). **Pinned to Studio 1.4.2, tested from 1.2.7** (`assets/versions.json`): other versions are refused until
+  their control tree is compared (`TOE_ALLOW_VERSION=1`).
+
 ### Changed
-- **sbp-app 0.4.0: generate and test only what MetaTrader reproduces.** Builder versus MetaTrader 5 on the same imported
-  data, trade by trade, on three brokers' data: what matches and what does not is now a rule (SKILL.md rule 11, table in
-  `references/metatrader-backtest.md`). `scripts/rules.py`: `market_matches_mt5` refuses forex crosses and indices or
-  metals quoted in another currency (the builder converts at one fixed rate; account currency from `SBP_ACCOUNT_CCY`),
-  `template_gate` refuses a trailing stop with a level entry and ATR break-even, `max_spread_issue` a Max Spread cap
-  under the Minimum spread, `cost_issues` builder costs that differ from the tester's; `screen_items` and
-  `symbols_matching` for Multi Market, robustness and MetaTrader steps. `pv2.py gen` refuses all of them unless the run
-  config writes why (`market_exception`, `feature_match_exception`, `cost_exception`). New `scripts/mql5/CostProbe.mq5`
-  and `scripts/tester_costs.py` measure what a tester charges per symbol into a reference (`SBP_TESTER_COSTS`, default
-  `~/.config/sbp-app/tester-costs.json`; format `assets/tester-costs.example.json`); new `scripts/symbol_costs.py` reads,
-  compares and sets the builder's Symbol Settings to it and reads them back. `preflight.symbol_settings()`. The template
-  fidelity step compares matched trades and aims at 1–2 % (was net profit within ±25 %). `__pycache__` no longer tracked.
+- **sbp-app 0.4.0: generate only what matches MetaTrader.** USD pairs only (the builder converts a cross's profit at
+  one fixed rate); trailing stops only with Bar Open entries, break-even in pips, no ATR break-even; builder costs must
+  equal the tester's (`assets/tester-costs.json`, `scripts/mql5/CostProbe.mq5` + `cost_probe_read.py` to measure them,
+  `symbol_costs.py` to set them); `pv2.py gen` and `goal.py` refuse what does not match unless the run says why. New
+  `references/builder-vs-metatrader.md` and the trade-by-trade tools `fidelity_variant.py`, `fidelity_compare.py`,
+  `match_trades.py`, `mt5_report.py`. The default template has trailing off and Max Spread on.
+- **ubs-app 0.2.0:** `goal.py`, `pipeline.py` and `portfolio.py` updated; new `entry_deals.py` (a run's entries by
+  server hour) and `m1_range.py`.
+- Compiled `__pycache__` files removed from the repository.
 - **sbp-app 0.3.4: at most 100 strategies per collection.** The whole collection store lives in the builder tab's
   JavaScript heap; a browser with about 12,600 stored strategies (48 collections at 300) died of Out of Memory twice in
   a day, and 100 against 300 made no measurable difference on unseen data. `pv2.py` refuses to generate or to set a

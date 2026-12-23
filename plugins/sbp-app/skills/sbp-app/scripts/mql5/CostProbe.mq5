@@ -1,10 +1,11 @@
-// CostProbe: what a MetaTrader 5 Strategy Tester really charges per symbol, so the builder's Symbol Settings can charge the
-// same (sbp-app). Prints each symbol's swap specification, then every Tuesday at OpenHour opens Lots long and short on
-// each symbol (hedging account; on a netting account long and short alternate weeks), closes them on Wednesday at
-// OpenHour (one rollover) and prints every deal's commission and swap plus the notional at entry in the account
-// currency. Lines start with "CP|"; tester_costs.py reads them from the tester agent's log. Run it on Open prices, H1,
-// over a few weeks, with the deposit currency and leverage of your tests. MetaTrader cuts a string input at 250
-// characters: split a long symbol list over several runs.
+// CostProbe: what a MetaTrader 5 Strategy Tester really charges per symbol, so the builder's Symbol Settings can be
+// set to the same costs (sbp-app skill, references/builder-vs-metatrader.md). Prints each symbol's swap specification,
+// then every Tuesday at OpenHour opens Lots long and short on each symbol (hedging account; on a netting account long
+// and short alternate weeks), closes them on Wednesday at OpenHour (one rollover) and prints every deal's commission
+// and swap plus the notional at entry in the account currency. Lines start with "CP|"; cost_probe_read.py reads them
+// from the tester's agent log. Run it in the Strategy Tester on Open prices only, H1, a few weeks, with a deposit
+// large enough for 1 lot on every symbol. Keep the Symbols input under about 250 characters: MetaTrader cuts a
+// longer string input; split long lists into several runs.
 #property strict
 #include <Trade\Trade.mqh>
 

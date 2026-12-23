@@ -1,0 +1,35 @@
+{
+  "about": "What YOUR SQX build is verified to generate the same as MetaTrader 5, trade by trade. gen.py check refuses a Build task that uses anything not listed here. Copy this file to validated.json and keep only what you checked yourself: grow it only from a finished fidelity check (3-5 strategies, compare.py) and write the evidence next to each entry. The entries below are the ones the authors verified on SQX Pro build 145.3228 against MetaTrader 5 real ticks; they are a starting point, not a guarantee for your build or broker.",
+  "engine": "MetaTrader5 (hedged)",
+  "symbols": {
+    "EURUSD_M1": {"profit_ccy": "USD", "server": "YourBroker-Server", "first_clean": "2018.3.1", "spread": 0.3,
+                  "evidence": "your trade-by-trade check; first_clean = first month whose M1 bars have no gaps or spikes; spread = mean spread the tester charged (spreadcheck.py)"}
+  },
+  "refused_symbols_note": "markets whose profit currency is not the account currency: SQX converts money at one fixed rate for the whole history; pips match, money does not",
+  "training_cut": "2024.11.30",
+  "precisions": {"2": "generation on M1 bars with the measured spread and Realistic Gaps Handling", "4": "retest on your own MetaTrader ticks (finalists)"},
+  "timeframes": ["M15", "H1", "H4"],
+  "entry_orders": {"EnterAtMarket": "verified", "EnterAtStop": "verified"},
+  "stop_levels": {
+    "Stop/Limit Price Levels.Highest": "verified",
+    "Stop/Limit Price Levels.Lowest": "verified",
+    "Stop/Limit Price Levels.Open": "verified (Open +- ATR)",
+    "Stop/Limit Price Ranges.ATR": "verified"
+  },
+  "exits": {
+    "StopLoss.StopLoss": "fixed and ATR",
+    "ProfitTarget.ProfitTarget": "fixed and ATR",
+    "TrailingStop.TrailingStop": "fixed and ATR",
+    "TrailingStop.TrailingActivation": "verified",
+    "MoveSL2BE.MoveSL2BE": "verified",
+    "MoveSL2BE.SL2BEAddPips": "verified",
+    "ExitAfterBars.ExitAfterBars": "99 % (exits at midnight can differ)",
+    "_ExitRule_": "signal exits"
+  },
+  "unverified_blocks": ["EnterAtLimit", "EnterReverseAtMarket", "SessionOpen", "SessionHigh", "SessionLow", "SessionClose", "HighestInRange", "LowestInRange"],
+  "trading_options": {"times_in_seconds": true, "entry_window": [7200, 79140]},
+  "money_management": {"FixedSize": "verified", "FixedAmount": "same lot and money"},
+  "refused_money_management": {"RiskFixedBalancePct": "not compared yet", "martingale": "not compared yet"},
+  "rules": {"min_profit_factor": 1.5, "both_sides": true, "entry_window": true},
+  "export_patch": "run patch_ea.py on every exported EA (overlap check any side) until the SQX template is fixed"
+}

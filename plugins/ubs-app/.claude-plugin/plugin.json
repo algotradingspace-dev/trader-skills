@@ -1,7 +1,7 @@
 {
   "name": "ubs-app",
   "description": "The UBS Optimizer app through its own MCP server: MetaTrader 5 optimisations, stress tests on real ticks with a real hold-out, and portfolios picked and sized for an account with loss limits (prop challenge or own account), from one stated goal to portfolio variants.",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "author": {
     "name": "Algo Trading Space",
     "url": "https://algotradingspace.com"

@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
-"""The builder's Symbol Settings costs against what the MetaTrader tester charges, and setting them equal.
-A data export often carries a guessed commission (one export said 7.00 per lot, that broker's tester charged 4.50), and a
-broker's swaps can change after an import. The builder's money figures match MetaTrader's only with the same costs.
+"""The builder's Symbol Settings costs against what your MetaTrader tester charges (cost_probe_read.py), and setting
+them equal, so the builder's money figures match MetaTrader's (references/builder-vs-metatrader.md).
 
-  symbol_costs.py read <out.json> --servers "<server>[,<server>...]"
-        every market of each data server: its Symbol Settings record (original or custom values). Read only.
-  symbol_costs.py compare <builder.json> [--ref PATH] [--md out.md] [--plan plan.json]
-        per market: builder commission, swaps and triple day against the tester reference (tester_costs.py; default
-        $SBP_TESTER_COSTS or ~/.config/sbp-app/tester-costs.json); --plan writes the custom values that make them equal.
+  symbol_costs.py read <out.json> --servers "Server A,Server B"
+        every market of each data server: the Symbol Settings record (original / custom values). Read only.
+  symbol_costs.py compare <builder.json> --tester "SERVER=<cost_probe_read json>[,SYMBOL_SUFFIX]" ... [--md out.md] [--plan plan.json]
+        per market: builder commission, swaps, triple day against the tester's; --plan writes the custom values that
+        would make them equal (commission per lot, or percent per side for a notional commission; swaps in the
+        broker's own basis = the tester's specification; triple swap day = the tester's). SERVER is the data server
+        as the builder names it; SYMBOL_SUFFIX is a suffix the tester's names carry and the builder's do not.
   symbol_costs.py apply <plan.json> [--only SERVER]
-        sets those values as custom Symbol Settings (Add custom settings; commission and swap groups Custom; an item may
-        also hold "minSpread": points) and reads each market back; stops at the first market that reads back different.
-        Writes <plan>.applied.json. Reversible: remove the custom record and the original values come back.
+        each item's "set" may hold commissionType+commission, swapLong+swapShort+tripleSwapDay, minSpread (points);
+        sets those custom values in the builder (Symbol Settings -> Add custom settings, commission and swap groups
+        Custom) and reads each market back. Reversible: remove the custom record and the original values come back.
+        Writes <plan>.applied.json. Owns the device while it runs (SBP_DEVICE when more than one tab is online).
 
-Notes from use: a percentage commission is rounded to two decimals by the builder (use a per-lot amount); switching a
-group back to Original can keep the last custom value (Minimum spread did): read the market back after any change.
-Needs SBP_MCP_KEY (and SBP_DEVICE when more than one SBP tab is online); see sbp.py. Standard library only.
+Minimum spread and digits are left on Original. A market the tester does not have is left as it is and listed.
+Afterwards record the same values in assets/tester-costs.json (cost_probe_read.py --record does it) so pv2.py gen
+can check them before every generation.
 """
 import argparse, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-# Builder commission types (sbp_help data-symbol-settings): 0 currency per lot at close, 1 per lot per side,
+# Builder commission types (help data-symbol-settings): 0 currency per lot at close, 1 per lot per side,
 # 2 fixed at close, 3 fixed per side, 4 percent at close, 5 percent per side.
-TOL_COMM, TOL_SWAP = 0.005, 0.02
-KEYS = ('commissionType', 'commission', 'swapLong', 'swapShort', 'tripleSwapDay')
+TOL_COMM, TOL_SWAP = 0.05, 0.02   # currency per lot, points
 
 
 def choices(s, option):
@@ -36,7 +37,7 @@ def choices(s, option):
 def cmd_read(a):
     from sbp import Sbp
     import preflight
-    s = Sbp(); out = {}
+    s = Sbp(); out = {}   # SBP_MCP_KEY (+ SBP_DEVICE) from the environment
     with s.own_device('symbol_costs read'):
         s.ui('ui_navigate', destination='data-symbol-settings')
         for srv in a.servers.split(','):
@@ -48,32 +49,65 @@ def cmd_read(a):
     json.dump({'at': time.strftime('%Y-%m-%d %H:%M'), 'servers': out}, open(a.out, 'w'), indent=1)
 
 
+def tester_index(specs):
+    t = {}
+    for spec in specs:
+        srv, rest = spec.split('=', 1)
+        f, _, suffix = rest.partition(',')
+        j = json.load(open(f))
+        for sym, r in j['symbols'].items():
+            t.setdefault(srv, {})[sym[:-len(suffix)] if suffix and sym.endswith(suffix) else sym] = dict(r, tester_symbol=sym, source=j.get('source', f), measured=j.get('at'))
+    return t
+
+
+def want(r):
+    """The builder settings that reproduce the tester's charges for one symbol."""
+    rt = -(r['commission_per_lot_round_trip'] or 0)
+    pct = r.get('commission_pct_notional_per_side') or 0
+    w = {'swapLong': float(r['spec']['swap_long']), 'swapShort': float(r['spec']['swap_short']),
+         'tripleSwapDay': int(r['spec']['triple_day'])}
+    if r.get('commission_kind') == 'percent':
+        w.update(commissionType=5, commission=round(pct, 5))
+    else:
+        w.update(commissionType=0, commission=round(rt, 2))
+    return w
+
+
+def commission_kind(symbols):
+    """'percent' for a notional commission (the same % per side on every symbol, per-lot amounts that differ), else
+    'lot'. symbols = {symbol: cost_probe_read row}; sets each row's commission_kind and returns the kind."""
+    pcts = [r['commission_pct_notional_per_side'] for r in symbols.values() if r.get('commission_pct_notional_per_side')]
+    lots = {round(-r['commission_per_lot_round_trip'], 2) for r in symbols.values() if r.get('commission_per_lot_round_trip')}
+    kind = 'percent' if len(lots) > 1 and pcts and max(pcts) - min(pcts) < 0.00005 else 'lot'
+    for r in symbols.values(): r['commission_kind'] = kind
+    return kind
+
+
 def cmd_compare(a):
-    b = json.load(open(a.builder))['servers']
-    ref_path = os.path.expanduser(a.ref or os.environ.get('SBP_TESTER_COSTS', '~/.config/sbp-app/tester-costs.json'))
-    T = json.load(open(ref_path))['servers']
+    b = json.load(open(a.builder))['servers']; T = tester_index(a.tester)
+    for srv, d in T.items(): commission_kind(d)
     rows, plan, missing = [], [], []
     for srv, syms in b.items():
         for sym, cur in syms.items():
             st = cur.get('settings') or {}
-            w = (T.get(srv) or {}).get(sym.upper())
-            if not w: missing.append(f'{srv} {sym}'); continue
-            w = {k: w[k] for k in KEYS}
+            r = (T.get(srv) or {}).get(sym)
+            if not r: missing.append(f'{srv} {sym}'); continue
+            w = want(r)
             diff = []
-            if st.get('commissionType') != w['commissionType'] or abs(float(st.get('commission') or 0) - w['commission']) > TOL_COMM:
+            if (st.get('commissionType'), round(float(st.get('commission') or 0), 5)) != (w['commissionType'], w['commission']):
                 diff.append('commission')
             if abs(float(st.get('swapLong') or 0) - w['swapLong']) > TOL_SWAP or abs(float(st.get('swapShort') or 0) - w['swapShort']) > TOL_SWAP:
                 diff.append('swap')
             if st.get('tripleSwapDay') != w['tripleSwapDay']: diff.append('triple day')
-            rows.append((srv, sym, st, w, diff))
-            if diff: plan.append({'server': srv, 'symbol': sym, 'from': st, 'set': w})
+            rows.append((srv, sym, st, w, r, diff))
+            if diff: plan.append({'server': srv, 'symbol': sym, 'from': st, 'set': w, 'tester': {k: r.get(k) for k in ('source', 'tester_symbol', 'measured')}})
     L = ['| Server | Symbol | Builder commission (type: value) | Tester | Builder swap long / short (triple day) | Tester | Differs |',
          '|---|---|---|---|---|---|---|']
-    for srv, sym, st, w, diff in rows:
-        L.append(f"| {srv} | {sym} | {st.get('commissionType')}: {st.get('commission')} | {w['commissionType']}: {w['commission']} | "
-                 f"{st.get('swapLong')} / {st.get('swapShort')} ({st.get('tripleSwapDay')}) | {w['swapLong']} / {w['swapShort']} "
-                 f"({w['tripleSwapDay']}) | {', '.join(diff) or 'equal'} |")
-    if missing: L.append(f"\nNo tester measurement (measure before generating on them): {', '.join(missing)}")
+    for srv, sym, st, w, r, diff in rows:
+        L.append(f"| {srv} | {sym} | {st.get('commissionType')}: {st.get('commission')} | {w['commissionType']}: {w['commission']} "
+                 f"({-r['commission_per_lot_round_trip']:.2f}/lot) | {st.get('swapLong')} / {st.get('swapShort')} ({st.get('tripleSwapDay')}) | "
+                 f"{w['swapLong']} / {w['swapShort']} ({w['tripleSwapDay']}) | {', '.join(diff) or 'equal'} |")
+    if missing: L.append(f"\nNot in the tester measurements (left as they are): {', '.join(missing)}")
     txt = '\n'.join(L); print(txt)
     if a.md: open(a.md, 'w').write(txt + '\n')
     if a.plan: json.dump({'at': time.strftime('%Y-%m-%d %H:%M'), 'items': plan}, open(a.plan, 'w'), indent=1); print(len(plan), 'changes in', a.plan)
@@ -117,7 +151,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest='cmd', required=True)
     r = sp.add_parser('read'); r.add_argument('out'); r.add_argument('--servers', required=True)
-    c = sp.add_parser('compare'); c.add_argument('builder'); c.add_argument('--ref')
+    c = sp.add_parser('compare'); c.add_argument('builder'); c.add_argument('--tester', action='append', required=True)
     c.add_argument('--md'); c.add_argument('--plan')
     p = sp.add_parser('apply'); p.add_argument('plan'); p.add_argument('--only')
     a = ap.parse_args()

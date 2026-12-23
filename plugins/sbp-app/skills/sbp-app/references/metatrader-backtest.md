@@ -10,26 +10,29 @@ The rules an SBP export needs, in short:
 | The strategy (read its `strategy` document) | Tester model |
 |---|---|
 | `entryPoint.id` and `exitPoint.id` both `barOpen` (fixed SL/TP in pips are fine) | **Open prices only** |
-| Any level entry or exit (bands, channels, moving average, fractal, previous high/low), trailing stops, tight targets | **Every tick based on real ticks**; the report must read real ticks at a History Quality of at least 95 % |
+| Any level entry or exit (bands, channels, moving average, fractal, previous high/low), trailing stops, break-even, tight targets | **Every tick based on real ticks**; the report must read real ticks at a History Quality of at least 95 % |
 | Experiments only | Every tick (generated), labelled next to every number |
 
 - Never 1-minute OHLC for anything that acts inside a bar: it is wrong in both directions.
 - Decide the model before the first test; a robot that Open prices refuses is **not tested**, not moved to another model.
-- Settings equal to the builder: deposit, currency, leverage, sizing, and the builder's costs set to what this tester
-  charges (`scripts/mql5/CostProbe.mq5`, `tester_costs.py`, `symbol_costs.py`; a demo server may charge no commission).
+- Settings equal to the builder: deposit, currency, leverage, sizing, costs. The builder's Symbol Settings costs must
+  equal what the tester charges (commission, swaps, triple swap day): measure them once per server with
+  `scripts/mql5/CostProbe.mq5` (`builder-vs-metatrader.md`); a demo server may charge no commission at all.
 - Hold-out years only (the training window only for a template's fidelity check), at least two brokers.
 - Compare trades and net **per year and per broker**. A period with no trades on one broker is a spread filter or
   missing history; SBP's "Max spread protection" in points can block every entry on a wider-spread broker. Set it from
-  the broker's real spread and report it.
+  the broker's real spread, keep it above the builder's Minimum spread for the market, and report it.
 - Model, broker data and window next to every number; a builder-vs-MetaTrader gap is reported with proof of equal
   settings.
+- Builder against MetaTrader trade by trade: `scripts/builder_deals.py` + `scripts/fidelity_compare.py`
+  (`builder-vs-metatrader.md`).
 
 ## What the builder reproduces (checked December 2026)
 
 Builder versus MetaTrader 5 on the same imported data and window, trade by trade, on three brokers' data (a raw-spread
 ECN account, an account that charges commission on the notional, the platform vendor's demo server), Open prices for
 bar-open strategies and real ticks for the rest. Percentages are pips summed over matched trades, builder / MetaTrader.
-`scripts/rules.py` holds the checks; lift one only after a newer builder is checked again.
+`scripts/rules.py` holds the checks (`builder-vs-metatrader.md` has the how-to); lift one only after a newer builder is checked again.
 
 | What | Result | In the skill |
 |---|---|---|

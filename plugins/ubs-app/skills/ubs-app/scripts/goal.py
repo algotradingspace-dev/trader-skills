@@ -10,7 +10,9 @@
   goal.py status <goal.json>
 
 "plan": [{"method": "<an entry of methods.json>", "symbol": "...", "<the method's args>": "...", "why": "<your reason>",
-          "env": {optional variables for the tool}}]
+          "env": {optional variables for the tool}, "retry_after": "YYYY-MM-DD HH:MM" (optional)}]
+A failed experiment is not started again, except when its plan entry carries "retry_after": failed attempts started
+before that time no longer hold it back (say why in "why" and with goal.py note; move its old <tag>.pipeline.json aside).
 Which markets, templates, styles, timeframes, how many, in what order, when to stop: the model's decisions, written in
 the goal file with their reasons. A met goal is applied in the app (portfolio, combined backtest; export when the goal
 file names "export_folder")."""
@@ -48,7 +50,8 @@ class Goal:
             f['template_slug'] = slug(f['template']); f['tf_lower'] = f['tf'].lower()
             spec = ':'.join([e['method']] + [f[k] for k in m.get('args', [])])
             out.append({'spec': spec, 'method': e['method'], 'symbol': sym, 'tag': m['tag'].format(**f), 'cmd': [c.format(**f) for c in m['cmd']],
-                        'tested': m.get('tested', False), 'why': e.get('why', ''), 'env': {k: str(v) for k, v in (e.get('env') or {}).items()}})
+                        'tested': m.get('tested', False), 'why': e.get('why', ''), 'env': {k: str(v) for k, v in (e.get('env') or {}).items()},
+                        'retry_after': e.get('retry_after')})
         return out
     def untested_ok(s):
         """Untested methods run only with allow_untested, and, when the goal names a probe file in untested_needs, only once
@@ -138,7 +141,8 @@ class Goal:
             why = None
             if ok: why = 'a variant meets the goal'
             else:
-                failed = [x['tag'] for x in s.st['attempts'] if x.get('exit') not in (None, 0)]
+                retry = {p['tag']: p['retry_after'] for p in s.plan() if p.get('retry_after')}
+                failed = [x['tag'] for x in s.st['attempts'] if x.get('exit') not in (None, 0) and not x.get('started', '') < retry.get(x['tag'], '')]
                 todo = [p for p in s.plan() if not s.finished(p['tag']) and p['tag'] not in failed and (p['tested'] or s.untested_ok())]
                 held = [p['spec'] + ' ' + p['symbol'] for p in s.plan() if not s.finished(p['tag']) and p['tag'] not in failed and not (p['tested'] or s.untested_ok())]
                 if not todo:
@@ -186,7 +190,7 @@ if __name__ == '__main__':
     G = Goal(a.goal)
     if a.cmd == 'status':
         print(json.dumps({k: G.st.get(k) for k in ('started', 'ended', 'why')}, indent=1))
-        for d in (G.g.get('decisions') or [])[-5:]: print('  decided', d['at'], d['note'][:200])
+        for d in (G.g.get('decisions') or [])[-5:]: print('  decided', d['at'], (d.get('note') or d.get('text') or '')[:200])
         for p in G.plan(): print(f"  {p['spec']:44} {p['symbol']:8} " + ('done, survivors ' + str(G.survivors(p['tag'])) if G.finished(p['tag']) else ('in work' if G.pipe(p['tag']) else 'not started')))
         for r in G.st['rounds'][-3:]: print('  round', json.dumps(r))
     elif a.cmd == 'solve':

@@ -45,7 +45,8 @@
       "step": 5
      },
      "isTrailing": {
-      "kind": "either"
+      "kind": "fixed",
+      "value": false
      },
      "reference": {
       "kind": "fixed",

@@ -23,8 +23,9 @@ through SBP's own **Sai MCP server**, in a browser tab of your own.
   `tab_mem_guard.py` (clicks the generator's Stop before the browser tab runs out of memory).
 - **Only what MetaTrader reproduces** (0.4.0): `rules.py` refuses crosses and non-account-currency markets, features
   that do not match, a Max Spread cap under the Minimum spread and builder costs that differ from the tester's;
-  `mql5/CostProbe.mq5` + `tester_costs.py` measure what your tester charges, `symbol_costs.py` sets the builder to it.
-  Set `SBP_ACCOUNT_CCY` (default USD) and keep the reference at `SBP_TESTER_COSTS` (default `~/.config/sbp-app/tester-costs.json`).
+  `mql5/CostProbe.mq5` + `cost_probe_read.py` measure what your tester charges, `symbol_costs.py` sets the builder to it.
+  Set `SBP_ACCOUNT_CCY` (default USD); the measurements go in `assets/tester-costs.json` (ships empty) or the file
+  `SBP_TESTER_COSTS` names (`references/builder-vs-metatrader.md`).
 
 - **Call shapes** (`skills/sbp-app/references/api.md`): what the server's documentation leaves out and scripts verified:
   the transport, HTTP 429 and 504, paging a long state, the generator's data check, the Data Horizon read-back,

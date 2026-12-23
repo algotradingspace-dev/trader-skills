@@ -87,25 +87,28 @@ Do NOT use for:
 9. **Profit factor at least 1.5 on any figure that judges a strategy** (training window, unseen years, MetaTrader).
    Lower ones are listed in tables for the counts, never kept, pooled or proposed. Generator criteria ask 1.5 on
    every window (`pv2.py` refuses less without `pf_floor_exception`); `pool.py --min-pf`, `propfolio.py` `min_pf`.
+   Where the builder reports a per-leg profit factor (`legProfitFactor`, what MetaTrader counts), it must pass too
+   (`rules.leg_pf_ok`).
 10. **Return to drawdown at least 2** (net profit / largest drawdown; MetaTrader calls it recovery factor): a default,
-   a run may change it and says why (`pool.py --min-rdd`, `propfolio.py` `min_rdd`, 0 = off). The three rules live
-   in `scripts/rules.py`.
-11. **Generate and test only what MetaTrader reproduces.** The builder's figures count only where the exported expert
-   advisor does the same in the MetaTrader 5 tester on the same data: aim at 1–2 % apart, and treat anything under
-   95 % as a gap to explain before generating on it. Today that means (details and evidence in
-   `references/metatrader-backtest.md`, "What the builder reproduces"):
-   - **Markets whose profit is in the account currency only.** The builder converts a cross's profit (EURJPY, AUDCAD)
-     and an index or metal quoted in another currency (GER40, UK100, JP225, XAUEUR) at one fixed rate for the whole
-     history; MetaTrader uses each deal's rate.
-   - **Builder costs equal to the tester's.** Measure what your tester charges (`scripts/mql5/CostProbe.mq5`,
-     `scripts/tester_costs.py`) and set the builder's Symbol Settings to it (`scripts/symbol_costs.py`); a data
-     export's commission is often a guess.
-   - **A Max Spread cap at least the server's Minimum spread**, or the builder blocks entries MetaTrader takes.
-   - **No trailing stop with a level entry, no ATR break-even** (they do not match); level entries and "Exit at
-     Friday close" match less well than bar-open entries, so check them in MetaTrader before trusting a figure.
-   `pv2.py gen` refuses all of these; `rules.screen_items` / `rules.symbols_matching` do the same before Multi Market,
-   robustness or MetaTrader steps. A run that needs an exception writes why (`market_exception`,
-   `feature_match_exception`, `cost_exception`).
+   a run may change it and says why (`pool.py --min-rdd`, `propfolio.py` `min_rdd`, 0 = off).
+11. **Generate only where the builder matches MetaTrader** (`references/builder-vs-metatrader.md`). Markets: the
+   profit currency must be the account currency (`SBP_ACCOUNT_CCY`, default USD): the builder converts a cross's
+   profit at one fixed rate for the whole history, so its money figures do not match. `pv2.py gen` refuses a cross
+   without `market_match_exception`; `goal.py` leaves crosses out of a goal's markets and logs each one.
+12. **Only features that match.** Stops and targets in pips or ATR and break-even in pips are fine; a trailing stop
+   only with Bar Open entries; ATR break-even is refused; anything not compared yet needs a fidelity check first
+   (3-5 strategies, trade by trade). Keep Max Spread protection on, with its cap above the market's Minimum spread.
+   `rules.template_gate` refuses the rest (`feature_match_exception`, or `fidelity` naming the check's result).
+   Level entries and "Exit at Friday close" match less well than bar-open entries (the builder exits at the close of
+   the bar holding the exit time, the expert advisor at its open): check them in MetaTrader before trusting a figure.
+   Aim at 1–2 % between builder and MetaTrader; under 95 % is a gap to explain before generating on it.
+   `rules.screen_items` / `rules.symbols_matching` apply the same checks before Multi Market, robustness or
+   MetaTrader steps.
+13. **Builder costs = tester costs.** The builder's Symbol Settings (commission type and value, swaps, triple swap
+   day) must equal what your MetaTrader tester charges. Measure them once per server (`scripts/mql5/CostProbe.mq5`,
+   `scripts/cost_probe_read.py`), set them (`scripts/symbol_costs.py`), record them in `assets/tester-costs.json`
+   (ships empty). `pv2.py gen` refuses a market with no measurement or other costs (`cost_exception`).
+   The rules live in `scripts/rules.py`.
 
 ### Operating the app
 
@@ -194,9 +197,9 @@ One run = one template (one family of ideas) on one data cut, in its own folder 
 - Data Statistics: bars, first and last date, spread. Spread rows all 0 means the file carries no spread: every
   backtest would be free of its main cost. Stop and re-import.
 - Symbol Settings: swap long/short, commission type and value, minimum spread. These are the costs the builder
-  charges; MetaTrader charges the terminal's own, so set them equal (rule 11: `symbol_costs.py compare`, then `apply`)
-  and read them back. Read twice a few seconds apart: right after a symbol change the page can still show the
-  previous symbol's values.
+  charges; MetaTrader charges the terminal's own: they must agree (rule 13; the report flags `COSTS DIFFER` and
+  `CROSS`). Read twice a few seconds apart: right after a symbol change the page can still show the previous
+  symbol's values.
 - Data Horizon: Max data bars is on at 100,000 by default and silently cuts long histories; the end date is
   exclusive; the page saves on leave. Read the Generator's `generator-data-summary` afterwards: it must show the
   window you meant.
@@ -208,11 +211,12 @@ bar at the bar open, and guesses the order when two levels sit inside one bar. S
 bars (level entries, tight targets, trailing stops) can look far better than MetaTrader pays; bar-open entries with
 fixed stop and target track it closely. So: generate for a few minutes, export 3–5 records, test them in MetaTrader on
 the **same training window** with the model from `references/metatrader-backtest.md`, with costs set equal first
-(rule 11), and compare **trade by trade**: the share of trades both have (same side, same entry bar), the same exit bar,
-and the pips summed over the matched trades, builder / MetaTrader. Go when the matched pips are within 1–2 % and the
-unmatched trades are few; under 95 %, find what causes it (a feature, an exit rule, a spread filter) and leave it out
-of the template, or stop. Net profit alone hides offsetting errors, and records picked for their builder profit carry
-the builder's luck; matched trades compare like with like.
+(rule 13), and compare **trade by trade** (`scripts/builder_deals.py` + `scripts/fidelity_compare.py`;
+`scripts/fidelity_variant.py` makes a variant with one feature changed): the share of trades both have (same side, same
+entry bar), the same exit bar, and the pips summed over the matched trades, builder / MetaTrader. Go when the matched
+pips are within 1–2 % and the unmatched trades are few; under 95 %, find what causes it (a feature, an exit rule, a
+spread filter) and leave it out of the template, or stop. Net profit alone hides offsetting errors, and records picked
+for their builder profit carry the builder's luck; matched trades compare like with like.
 
 **3. Generate ideas, not numbers.**
 - A template that pins entry point, exit and protections leaves only numbers free: the run becomes a parameter
@@ -266,7 +270,7 @@ only validate after (Monte Carlo, Multi Market). Fix the pass rules in `RUN.md` 
 | Strategy (read its `strategy` document) | Tester model |
 |---|---|
 | `entryPoint.id` and `exitPoint.id` both `barOpen` (fixed SL/TP in pips are fine) | **Open prices only** |
-| Any level entry or exit (bands, channels, moving average, fractal, previous high/low, round number: anything that fills inside a bar), trailing stops, tight targets | **Every tick based on real ticks**; the report must read real ticks at a History Quality of at least 95 % |
+| Any level entry or exit (bands, channels, moving average, fractal, previous high/low, round number: anything that fills inside a bar), trailing stops, break-even, tight targets | **Every tick based on real ticks**; the report must read real ticks at a History Quality of at least 95 % |
 | Experiments only, when real ticks are missing or too slow | Every tick (generated); label every number with it |
 
 Never 1-minute OHLC for anything that acts inside a bar: it misleads in both directions (it fills level entries far
@@ -292,8 +296,9 @@ timeframe, no generator setting, no threshold, no stop rule. `references/goals.m
    the point where you choose the next experiment. Count your tries: each further experiment on the same unseen years
    makes a pass prove less.
 5. **Not yours:** later rounds start on emptied collections and need "Allow destructive actions". The runner skips
-   them and lists what waits; ask the user once, write their yes into `destructive_ok`, tick the switch, run again,
-   untick it afterwards.
+   them and lists what waits; ask the user once, write their yes into `destructive_ok` (and `destructive_markets` when
+   it covers only some markets), tick the switch, run again, untick it afterwards. A plan entry's `clear_from` lets a
+   new experiment start on a collection an earlier one of yours filled (only its records are removed, backup first).
 6. **Report** from `<tag>.report.md`. A variant is a proposal on the builder's figures until its members pass the
    MetaTrader check; say that every time.
 
@@ -360,10 +365,13 @@ pages, handles and state keys in `references/mcp-operation.md`.
 - **Testing intrabar strategies on 1-minute OHLC** in MetaTrader, or bar-open strategies on anything but Open prices.
 - **Comparing totals only.** A month or year with no trades on one broker is a spread filter or missing history.
 - **Generating at scale on numbers nobody checked in MetaTrader** (skipping the fidelity step).
-- **Generating on a cross or a non-account-currency index**: every money figure is converted at one old rate.
-- **Leaving the export's guessed commission in the builder**, or assuming a broker's swaps stayed as imported: compare
-  with the tester (`symbol_costs.py compare`) before a run.
-- **A Max Spread cap under the Minimum spread**, a trailing stop on a level entry, an ATR break-even (rule 11).
+- **Generating on a cross** (EURJPY, an index quoted in EUR on a USD account): its money figures do not match.
+- **Builder costs left at the server's original values.** A demo data server often charges no commission while
+  your tester does; measure and set them before the first generation.
+- **A trailing stop with a level entry**, or a Max Spread cap at or under the market's Minimum spread (it blocks
+  every bar).
+- **A commission in % of notional**: the builder rounds the percentage to two decimals (0.0025 % becomes 0); set
+  the tester's mean per-lot amount instead.
 
 ## References
 
@@ -374,18 +382,19 @@ pages, handles and state keys in `references/mcp-operation.md`.
 | `references/mcp-operation.md` | Pages, option ids, click handles, state keys, background jobs, exports | Any `ui_*` call you are unsure of |
 | `references/api.md` | Call shapes verified by scripts: transport, 429 and 504, paging a long state, the generator's data check, Data Horizon read-back, collections, export, one strategy's trades, data checks | Writing a script, or a call answered something unexpected |
 | `references/bridge-limits.md` | Rate limits, the circuit breaker, plan gates: which failure is which, how long to wait, what `sbp.py` does | A 429, a lockout or a refused call |
+| `references/builder-vs-metatrader.md` | Market, feature and cost gates; measuring your tester's costs; the fidelity check | Before the first generation on a server, a new feature or market type |
+| `scripts/rules.py` | PF floor, return to drawdown, entry hours, tester model, market/feature/cost gates | Any judging or gating |
+| `scripts/mql5/CostProbe.mq5`, `scripts/cost_probe_read.py`, `scripts/symbol_costs.py`, `assets/tester-costs.json` | Measure what your tester charges, set the builder equal, keep the reference | Once per server, rule 13 |
+| `scripts/fidelity_variant.py`, `scripts/fidelity_compare.py`, `scripts/match_trades.py`, `scripts/mt5_report.py` | A strategy variant for a check; builder against MetaTrader trade by trade | Step 2, rule 12 |
 | `assets/RUN.template.md` | The run plan and log | Step 0 |
 | `scripts/sbp.py` | Paced, locked client for the Sai MCP server | Any scripted work |
 | `scripts/tab_mem_guard.py` | Clicks the generator's Stop before the browser tab runs out of memory | Every unattended generation |
 | `scripts/preflight.py`, `scripts/export_collection.py`, `scripts/year_table.py` | Pre-flight, collection export, family verdict | Steps 1, 3–5 |
 | `references/goals.md` | The goal file, what to weigh for each decision, the gate, selection, sizing to loss limits, the loop, the report | A stated goal |
 | `scripts/goal.py`, `goal-fields.json` | The goal's bookkeeping: `new`, `note`, `solve`, `run`, `status`. Decides nothing | A stated goal |
-| `scripts/screen.sh`, `scripts/pv2.py`, `scripts/compare_pairs.py` | Screen markets unattended: generate on the training window, read every unseen year, compare. Server, timeframe and training window come from the environment (`PV2_SERVER`, `PV2_PERIOD`, `PV2_TRAIN`) | Step 3 of the goal loop, or any screen |
+| `scripts/screen.sh`, `scripts/pv2.py`, `scripts/compare_pairs.py` | Screen markets unattended: generate on the training window, read every unseen year, compare. Server, timeframe and training window come from the environment (`PV2_SERVER`, `PV2_PERIOD`, `PV2_TRAIN`; more in `pv2.py`'s header) | Step 3 of the goal loop, or any screen |
 | `scripts/pool.py`, `scripts/builder_deals.py` | The best strategies of a collection as a pool of daily results (the builder's own trades on the opened Data Horizon) | Before `propfolio.py` |
 | `scripts/propfolio.py` | Picks and sizes a portfolio from a pool for an account with loss limits; no app needed | After a family holds |
-| `scripts/rules.py` | The strategy rules and rule 11's checks: `market_matches_mt5`, `template_gate`, `max_spread_issue`, `cost_issues`, `screen_items`, `symbols_matching` | Any step that generates or tests |
-| `scripts/mql5/CostProbe.mq5`, `scripts/tester_costs.py` | What your MetaTrader tester charges per symbol (commission, swaps, triple day), written as the reference `tester-costs.json` (format `assets/tester-costs.example.json`) | Before the first run on a broker's data |
-| `scripts/symbol_costs.py` | The builder's Symbol Settings against that reference: `read`, `compare`, `apply` (custom values, read back) | Before the first run on a broker's data |
 | `assets/conservative.config.json` | A cautious generator configuration `pv2.py` starts from; put your own in the run folder's `config/` | Designing a run |
 
 The app's own documentation is available through the server: `kb_search {"query": "..."}`, `kb_read`, `kb_find` and

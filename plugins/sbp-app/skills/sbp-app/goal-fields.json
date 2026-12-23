@@ -10,6 +10,7 @@
  "max_dd_overlap": "highest drawdown overlap allowed between two members",
  "safety": "{daily, overall}: the share of each loss limit the sizing may use",
  "variants": "how many different variants to return",
- "exclude": "symbols that must not be used (owner rules)",
- "destructive_ok": "the owner's yes for emptying collections before later rounds, with its date; empty until given"
+ "exclude": "symbols that must not be used (the account owner's rules)",
+ "destructive_ok": "the account owner's yes for emptying collections before later rounds, with its date; empty until given",
+ "destructive_markets": "optional: the markets that yes covers (their collections may be emptied); absent or empty = every market the plan reaches"
 }

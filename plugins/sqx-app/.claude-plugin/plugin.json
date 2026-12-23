@@ -1,0 +1,9 @@
+{
+  "name": "sqx-app",
+  "description": "StrategyQuant X through its built-in MCP server: generate only what is verified to trade the same in MetaTrader 5 (a gate on blocks, data and costs), guard the PC's memory during builds, patch exported EAs and compare SQX with MetaTrader trade by trade. Tested on SQX Pro build 145.3228.",
+  "version": "0.1.0",
+  "author": { "name": "Algo Trading Space", "url": "https://algotradingspace.com" },
+  "homepage": "https://github.com/algotradingspace-dev/trader-skills/tree/main/plugins/sqx-app",
+  "license": "MIT",
+  "keywords": ["strategyquant", "sqx", "strategy-builder", "metatrader-5", "mt5", "mcp", "backtesting", "fidelity"]
+}

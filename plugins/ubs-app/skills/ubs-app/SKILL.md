@@ -122,6 +122,10 @@ A plan entry names a tool of `methods.json` and its arguments, with your reason:
 | A payload with ranges from the app's generator | `payload.py build … --auto --style intraday` |
 | A stress batch config for a cut date | `payload.py batch --cut <date> --history-from <date>` |
 | Any payload, start to verdict | `pipeline.py <tag> --payload … --batch-config …` (`--status`, `--run <id>` adopts a running one) |
+| Does a payload block entries 22:00-02:00? Add the block | `payload.py check <payload…>`; `payload.py entry-hours <payload> [--out …]` |
+| Did a finished run enter 22:00-02:00? (its real-tick deals) | `entry_deals.py <tag> [--dir WORK_DIR] [--host PC]` (exit 1 if anything opened in the window; `--keep DIR` keeps the copied reports; env `UBS_HOST`, `UBS_RUNS_DIR`) |
+| How wide must exits be for OHLC to be trusted; scale a payload to another market | `m1_range.py <M1.csv> [--scale ref.payload.json --ref-p99 … --symbol … --out …]` |
+| Run a failed plan step again (crash, reboot) | give its plan entry `"retry_after": "<now>"` and the reason in `why`, move its `<tag>.pipeline.json` aside, `goal.py note`, then `goal.py run` |
 
 `pipeline.py` stages: host_close → start → wait_run → select → stress → wait_batch → read → host_restore → report. Each
 is recorded in `<tag>.pipeline.json` and skipped on the next start, so the same command continues after a crash. Its
@@ -139,6 +143,8 @@ result holds counts (sets profitable per unseen year, in every unseen year), nev
   different strategies.
 - Three pairs that all hang on the same currency counted as three independent members.
 - Polling the app in a loop of quick calls during a long job. Start it, tell the user, come back when it ends.
+- Reading a large answer whole. The MCP cuts answers at about 90-100 KB: ask for ids first (`select=candidates.id`,
+  `select=members.id`) and then one item at a time with only the keys you need.
 
 ## Not confirmed yet
 

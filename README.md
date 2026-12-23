@@ -1,8 +1,9 @@
 # Trader Skills
 
 A marketplace of **Claude Code plugins for traders**: MetaTrader 4/5 and MQL5
-development, platform automation, backtest research, and
-**Strategy Builder Professional (SBP)** driven through its own MCP server.
+development, platform automation, backtest research, and the strategy builders:
+**Strategy Builder Professional (SBP)** and **StrategyQuant X** through their MCP servers, the UBS Optimizer, and the
+Theory of Edge Studio through its window.
 Each plugin bundles structured expertise (skills, and where useful an MCP
 server) that makes Claude Code proficient in one trading area.
 
@@ -34,6 +35,8 @@ claude plugin marketplace add algotradingspace-dev/trader-skills
 claude plugin install sbp-app@trader-skills
 claude plugin install metatrader-ai@trader-skills
 claude plugin install ubs-app@trader-skills
+claude plugin install sqx-app@trader-skills
+claude plugin install toe-app@trader-skills
 claude plugin install mql5-development@trader-skills
 claude plugin install mql-developer@trader-skills
 claude plugin install metatrader-platform@trader-skills
@@ -47,7 +50,7 @@ To install all of them in one go:
 
 ```bash
 # macOS / Linux
-for p in sbp-app metatrader-ai ubs-app mql5-development mql-developer metatrader-platform \
+for p in sbp-app metatrader-ai ubs-app sqx-app toe-app mql5-development mql-developer metatrader-platform \
          metatrader-research mt5-httpapi trading-fundamentals trading-web-systems; do
   claude plugin install "$p@trader-skills"
 done
@@ -55,12 +58,12 @@ done
 
 ```bat
 :: Windows Command Prompt (use %%p instead of %p inside a .bat file)
-for %p in (sbp-app metatrader-ai ubs-app mql5-development mql-developer metatrader-platform metatrader-research mt5-httpapi trading-fundamentals trading-web-systems) do claude plugin install %p@trader-skills
+for %p in (sbp-app metatrader-ai ubs-app sqx-app toe-app mql5-development mql-developer metatrader-platform metatrader-research mt5-httpapi trading-fundamentals trading-web-systems) do claude plugin install %p@trader-skills
 ```
 
 ```powershell
 # Windows PowerShell
-"sbp-app","metatrader-ai","ubs-app","mql5-development","mql-developer","metatrader-platform","metatrader-research","mt5-httpapi","trading-fundamentals","trading-web-systems" | ForEach-Object { claude plugin install "$_@trader-skills" }
+"sbp-app","metatrader-ai","ubs-app","sqx-app","toe-app","mql5-development","mql-developer","metatrader-platform","metatrader-research","mt5-httpapi","trading-fundamentals","trading-web-systems" | ForEach-Object { claude plugin install "$_@trader-skills" }
 ```
 
 Notes:
@@ -90,6 +93,10 @@ Notes:
 | `MT5_METAEDITOR_MCP_TOKEN` | metatrader-ai | for the code tools | API key of MetaEditor's MCP server |
 | `MT5_MCP_URL`, `MT5_METAEDITOR_MCP_URL` | metatrader-ai | no | Default `http://127.0.0.1:22346/mcp` and `:22345/mcp`; set them when a terminal uses other ports |
 | `UBS_MCP_URL` | ubs-app | no | Default `http://127.0.0.1:8765/mcp`: the UBS Optimizer's MCP server on the PC where the app runs (Settings › AI assistant (MCP)) |
+| `SQX_HOST` or `SQX_URL` | sqx-app | one of them | ssh name of the PC running StrategyQuant X (the skill opens a tunnel to its MCP server), or the MCP URL when it runs here (default `http://127.0.0.1:8080/mcp`) |
+| `SQX_VALIDATED`, `SQX_TESTER_COSTS` | sqx-app | no | Your copies of `assets/validated.example.json` and `assets/tester-costs.example.json` |
+| `TOE_HOST_JSON` | toe-app | no | Your copy of `host.example.json` (where the Studio and its PC are); default `host.json` beside the skill |
+| `TOE_ALLOW_VERSION` | toe-app | no | `1` to run on a Studio version outside the tested range, after comparing its controls |
 
 Set them in your shell profile (`export SBP_MCP_KEY=...`; on Windows
 `setx SBP_MCP_KEY ...`) and restart Claude Code. Never put a key in a file you
@@ -154,6 +161,8 @@ The short version:
 | [sbp-app](./plugins/sbp-app) | Strategy Builder Professional through its Sai MCP server: operating the app, research with a real hold-out, MetaTrader 5 backtests done properly |
 | [metatrader-ai](./plugins/metatrader-ai) | MetaTrader 5's AI features: its MCP servers (tester, journals, MetaEditor compile) and AI Assistant, used safely; how to backtest properly in MT5 |
 | [ubs-app](./plugins/ubs-app) | The UBS Optimizer app through its own MCP server: optimisations, stress tests on real ticks, portfolios sized to loss limits, from one stated goal to portfolio variants |
+| [sqx-app](./plugins/sqx-app) | StrategyQuant X through its MCP server: generate only what the authors checked against MetaTrader (a gate on every build config), tester costs, the exported EA's overlap fix, a memory guard for a shared PC. Tested on SQX 145.3228 |
+| [toe-app](./plugins/toe-app) | The Theory of Edge Studio driven through its window (UI Automation, unattended): data export, training per family with tester costs, robustness suite, MT5 export, only what matches MetaTrader. Pinned to Studio 1.4.2, tested from 1.2.7 |
 | [mql5-development](./plugins/mql5-development) | EA architecture, risk engine, signal generation, market regime, trade management |
 | [mql-developer](./plugins/mql-developer) | MQL4 **and** MQL5 language/API reference, indicators & UI, migration (vendored from ThomasPraun/mql-developer) |
 | [metatrader-platform](./plugins/metatrader-platform) | MT4/5 platform ops, Python API, journal monitoring |
