@@ -99,6 +99,11 @@ Do NOT use for:
    only with Bar Open entries; ATR break-even is refused; anything not compared yet needs a fidelity check first
    (3-5 strategies, trade by trade). Keep Max Spread protection on, with its cap above the market's Minimum spread.
    `rules.template_gate` refuses the rest (`feature_match_exception`, or `fidelity` naming the check's result).
+   Level entries and "Exit at Friday close" match less well than bar-open entries (the builder exits at the close of
+   the bar holding the exit time, the expert advisor at its open): check them in MetaTrader before trusting a figure.
+   Aim at 1–2 % between builder and MetaTrader; under 95 % is a gap to explain before generating on it.
+   `rules.screen_items` / `rules.symbols_matching` apply the same checks before Multi Market, robustness or
+   MetaTrader steps.
 13. **Builder costs = tester costs.** The builder's Symbol Settings (commission type and value, swaps, triple swap
    day) must equal what your MetaTrader tester charges. Measure them once per server (`scripts/mql5/CostProbe.mq5`,
    `scripts/cost_probe_read.py`), set them (`scripts/symbol_costs.py`), record them in `assets/tester-costs.json`
@@ -205,11 +210,13 @@ high, low, close and one spread. It checks stops and targets against the bar's r
 bar at the bar open, and guesses the order when two levels sit inside one bar. Strategies whose result is made inside
 bars (level entries, tight targets, trailing stops) can look far better than MetaTrader pays; bar-open entries with
 fixed stop and target track it closely. So: generate for a few minutes, export 3–5 records, test them in MetaTrader on
-the **same training window** with the model from `references/metatrader-backtest.md`, compare trades and net profit
-(`scripts/builder_deals.py` + `scripts/fidelity_compare.py` do it trade by trade; `scripts/fidelity_variant.py` makes
-a variant with one feature changed). Go if net profit is within about ±25 % and trades within about ±10 %; otherwise change the template (fewer intrabar
-dependencies) or stop. Read a training-window gap with care: records picked for their builder profit carry the
-builder's luck, so part of any gap is selection; the unbiased comparison is on the hold-out.
+the **same training window** with the model from `references/metatrader-backtest.md`, with costs set equal first
+(rule 13), and compare **trade by trade** (`scripts/builder_deals.py` + `scripts/fidelity_compare.py`;
+`scripts/fidelity_variant.py` makes a variant with one feature changed): the share of trades both have (same side, same
+entry bar), the same exit bar, and the pips summed over the matched trades, builder / MetaTrader. Go when the matched
+pips are within 1–2 % and the unmatched trades are few; under 95 %, find what causes it (a feature, an exit rule, a
+spread filter) and leave it out of the template, or stop. Net profit alone hides offsetting errors, and records picked
+for their builder profit carry the builder's luck; matched trades compare like with like.
 
 **3. Generate ideas, not numbers.**
 - A template that pins entry point, exit and protections leaves only numbers free: the run becomes a parameter
@@ -363,6 +370,8 @@ pages, handles and state keys in `references/mcp-operation.md`.
   your tester does; measure and set them before the first generation.
 - **A trailing stop with a level entry**, or a Max Spread cap at or under the market's Minimum spread (it blocks
   every bar).
+- **A commission in % of notional**: the builder rounds the percentage to two decimals (0.0025 % becomes 0); set
+  the tester's mean per-lot amount instead.
 
 ## References
 

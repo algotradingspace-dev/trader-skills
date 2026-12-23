@@ -114,11 +114,11 @@ def market_matches_mt5(symbol, account=ACCOUNT_CCY):
     """(True, '') when the builder's money figures can match MetaTrader's on this symbol; (False, why) for a forex cross
     (neither currency is the account's) or a listed index/metal with its profit in another currency, while
     MATCH_ONLY_ACCOUNT_PAIRS is on. Other non-forex symbols pass here: check their profit currency yourself."""
-    base = symbol.upper().split('.')[0]
+    base = symbol.upper().split('.')[0].split('-')[0]   # broker suffixes: EURUSD.r, AUDCAD-ecn
     if MATCH_ONLY_ACCOUNT_PAIRS and base in PROFIT_CCY and PROFIT_CCY[base] != account:
         return False, (f'{symbol} has its profit in {PROFIT_CCY[base]}: the builder converts it to {account} at one fixed rate '
                        f'for the whole history, like a forex cross, so its money figures do not match MetaTrader')
-    s = ''.join(ch for ch in symbol.upper() if ch.isalpha())[:6]
+    s = ''.join(ch for ch in base if ch.isalpha())[:6]
     if not MATCH_ONLY_ACCOUNT_PAIRS or len(s) < 6 or s[:3] not in FX_CCY or s[3:6] not in FX_CCY: return True, ''
     if account in (s[:3], s[3:6]): return True, ''
     return False, (f'{symbol} is a cross: the builder converts its profit at one fixed {s[3:6]}/{account} rate for the whole '

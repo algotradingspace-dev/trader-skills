@@ -26,3 +26,27 @@ The rules an SBP export needs, in short:
   settings.
 - Builder against MetaTrader trade by trade: `scripts/builder_deals.py` + `scripts/fidelity_compare.py`
   (`builder-vs-metatrader.md`).
+
+## What the builder reproduces (checked December 2026)
+
+Builder versus MetaTrader 5 on the same imported data and window, trade by trade, on three brokers' data (a raw-spread
+ECN account, an account that charges commission on the notional, the platform vendor's demo server), Open prices for
+bar-open strategies and real ticks for the rest. Percentages are pips summed over matched trades, builder / MetaTrader.
+`scripts/rules.py` holds the checks (`builder-vs-metatrader.md` has the how-to); lift one only after a newer builder is checked again.
+
+| What | Result | In the skill |
+|---|---|---|
+| Bar-open entry and exit, stops and targets in pips or ATR, pairs with the account currency, costs equal | 98–100 %, the same trades and exit bars | allowed |
+| Forex crosses; indices and metals quoted in another currency | profit converted at one fixed rate for the whole history (EURJPY: same 301 trades, builder 77 % of MetaTrader; money per pip 0.86–1.06) | refused (`market_matches_mt5`) |
+| Costs left as the data export set them | one export carried 7.00 per lot where the tester charged 4.50; a broker's swaps changed after the import | refused until equal (`cost_issues`) |
+| A commission in % of notional | the builder rounds the percentage to two decimals (0.0025 % becomes 0) | set the mean per-lot amount instead |
+| Max Spread cap under the Symbol Settings Minimum spread | the builder puts the Minimum spread on every bar stored with spread 0 and blocks it; MetaTrader checks the tick (6 trades against 19) | refused (`max_spread_issue`) |
+| Max Spread protection otherwise, pairs with the account currency | a 20–50 point cap changed 0–6 trades of 24–290 | allowed; MetaTrader on real ticks judges it |
+| Break-even in pips | 88–116 % (control without it 89–112 %) | allowed |
+| Trailing stop with bar-open entries | 89–106 % | allowed |
+| Trailing stop with a level entry | 36–73 % on some strategies, while a fixed stop of the same distance matched 89–102 % | refused |
+| ATR break-even | 74–88 % on one broker's data | refused |
+| Level entries (bands, round numbers) on real ticks | 59–185 % across strategies: entry and stop inside one bar, the same level filled on another bar | allowed, check in MetaTrader before trusting |
+| "Exit at Friday close" | the builder exits at the close of the bar that holds the exit time, the exported expert advisor at that bar's open (50 pips on one Friday) | allowed, check in MetaTrader |
+| ATR stops and targets | not rounded to the symbol's digits in the builder (a touch at the rounded level stops in MetaTrader only); changed 1 trade of 301 | allowed |
+| Bars stored with spread 0 (most bars on some raw-spread data) | the builder's entry price can sit several points from MetaTrader's on bar-open entries | compare entry prices in the fidelity check |
