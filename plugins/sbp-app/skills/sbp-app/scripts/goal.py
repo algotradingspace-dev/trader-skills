@@ -10,16 +10,20 @@
   goal.py status <goal.json>
 
 "plan": [{"variant": "<a pv2.py variant>", "server": "<data server>", "period": "H1", "markets": [...], "train": "warm-up start,trade start,end",
-          "minutes": 10, "why": "<your reason>", "dir": "<optional: an earlier run folder to adopt>"}]
+          "minutes": 10, "why": "<your reason>", "dir": "<optional: an earlier run folder to adopt>",
+          "env": {"PV2_CRITERIA": "<optional: extra environment for pv2.py>"}, "clear_from": ["<optional: earlier run folders>"]}]
+Forex crosses are left out of every experiment's markets (and logged): the builder's money figures do not match
+MetaTrader on them (rules.market_matches_mt5). A goal or plan entry with "market_match_exception": "<why>" keeps them.
 Markets, timeframes, variants, training windows, minutes, the screen rule (screen_share_pct, rounds_required), how many
 strategies per family, the solver's limits: the model's decisions, written in the goal file with their reasons.
 Rounds after the first start on EMPTY collections and need "Allow destructive actions": without "destructive_ok" in the
-goal file (the account owner's yes, with date) the runner skips them, goes on with the next experiment's round 1 and lists what
-waits for the owner (exit code 4). The runner never touches Settings.
+goal file (the account owner's yes, with date; "destructive_markets" limits it to the markets named) the runner skips them, goes on with the next experiment's round 1 and lists what
+waits for the account owner (exit code 4). The runner never touches Settings.
 The figures are the builder's backtests: a variant is a proposal until its members are checked in MetaTrader."""
 import argparse, json, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import propfolio as SOLVER
+import rules
 
 def now(): return time.strftime('%Y-%m-%d %H:%M')
 def say(*a): print(time.strftime('%H:%M'), *a, flush=True)
@@ -29,12 +33,16 @@ SBP_REQUIRED = ('unseen_years', 'rounds_required', 'screen_share_pct', 'per_fami
 class Method:
     """One experiment the model decided: a generator variant on a timeframe, over markets and a training window of its
     choosing, in its own folder. Plan entry: {"variant", "period", "markets": [...], "train": "warm-up,start,end",
-    "server", "minutes", "why", optional "dir" (an earlier run folder to adopt instead of running again)}."""
+    "server", "minutes", "why", optional "dir" (an earlier run folder to adopt instead of running again), "env" (extra
+    environment for pv2.py, e.g. {"PV2_CRITERIA": "<criteria.json>"}), "clear_from" (earlier run folders on the same
+    market and period whose records round 1 removes first, backup kept; a market holding anything else is skipped)}."""
     def __init__(s, goal, e):
-        s.G = goal; s.e = e; s.V, s.per = e['variant'], e['period']; s.spec = f"{s.V}:{s.per}"; s.markets = [m for m in e['markets'] if m not in (goal.g.get('exclude') or [])]
+        s.G = goal; s.e = e; s.V, s.per = e['variant'], e['period']; s.spec = f"{s.V}:{s.per}"; s.markets = matching_markets(goal, e)
         s.dir = os.path.abspath(os.path.join(goal.run_dir, e.get('dir') or f'{s.V}-{s.per}'))
         s.env = {**os.environ, 'PV2_RUN': s.dir, 'PV2_PERIOD': s.per, 'VARIANT': s.V, 'PV2_FWD': goal.g['unseen_years'], 'PV2_YEARS': goal.g['unseen_years'],
-                 'PV2_TRAIN': e['train'], 'PV2_SERVER': e['server']}
+                 'PV2_TRAIN': e['train'], 'PV2_SERVER': e['server'], **{k: str(v) for k, v in (e.get('env') or {}).items()}}
+        if e.get('clear_from'):   # earlier experiments on the same market and period; round 1 empties their records first
+            s.env['CLEAR_FROM'] = ':'.join(os.path.abspath(os.path.join(goal.run_dir, x)) for x in e['clear_from'])
     def table(s):
         if not os.path.isdir(os.path.join(s.dir, 'collections')): return {}
         subprocess.run(['python3', '-I', os.path.join(HERE, 'compare_pairs.py')], env={**s.env, 'PAIRS': ' '.join(s.markets)}, capture_output=True, text=True)
@@ -47,12 +55,28 @@ class Method:
             rows[m] = {'rounds': rs, 'done': len(done), 'alive': all(ok), 'family': len(done) == need and all(ok),
                        'skipped': os.path.exists(os.path.join(s.dir, 'collections', f'{m}.skipped'))}
         return rows
-    def next_round(s, rows):
-        """(round, markets) to run next, or None."""
+    def next_round(s, rows, held=()):
+        """(round, markets) to run next, or None. Markets in held wait for the account owner and are left out."""
         for k in range(1, s.G.g['rounds_required'] + 1):
-            todo = [m for m, r in rows.items() if r['done'] == k - 1 and r['alive'] and not r['skipped']]
+            todo = [m for m, r in rows.items() if r['done'] == k - 1 and r['alive'] and not r['skipped'] and m not in held]
             if todo: return k, todo
         return None
+
+
+def matching_markets(goal, e):
+    """The experiment's markets without the goal's exclude list and without forex crosses while the builder converts
+    them at a fixed rate (rules.market_matches_mt5). A goal or experiment with "market_match_exception": "<why>" keeps
+    them. Each market left out is logged, not silently dropped."""
+    ms = [m for m in e['markets'] if m not in (goal.g.get('exclude') or [])]
+    if e.get('market_match_exception') or goal.g.get('market_match_exception'): return ms
+    out = [m for m in ms if not rules.market_matches_mt5(m)[0]]
+    if out:
+        msg = (f"Goal {goal.tag} (SBP): {e.get('variant')}:{e.get('period')} leaves out {', '.join(out)}: the builder's money "
+               f"figures do not match MetaTrader on them (fixed conversion rate)")
+        say(msg)
+        try: goal.log(msg)
+        except Exception: pass
+    return [m for m in ms if m not in out]
 
 
 class Goal:
@@ -60,9 +84,9 @@ class Goal:
         s.path = os.path.abspath(path); s.run_dir = os.path.dirname(s.path); s.g = json.load(open(s.path)); s.tag = s.g['tag']
         SOLVER.need(s.g, SBP_REQUIRED); s.methods = [Method(s, e) for e in s.g['plan']]
     def passed(s, r): return bool(r and r.get('share') is not None and r['share'] >= s.g['screen_share_pct'] and r['fwd_net'] > 0)
-    def states(s): return {m.spec: m.state() for m in s.methods}
+    def states(s): return {m: m.state() for m in s.methods}   # keyed by experiment: two plan entries may share a spec
     def solve(s, states):
-        fams = [(m, [k for k, r in states[m.spec].items() if r['family']]) for m in s.methods]; fams = [(m, f) for m, f in fams if f]
+        fams = [(m, [k for k, r in states[m].items() if r['family']]) for m in s.methods]; fams = [(m, f) for m, f in fams if f]
         if not fams: return {'goal': {**SOLVER.DEFAULTS, **s.g}, 'pool': 0, 'after_gate': 0, 'variants': [], 'dropped': [],
                              'notes': [f"no market passed all {s.g['rounds_required']} screen rounds in any method tried, so there is no family to build from"]}
         S = []
@@ -83,19 +107,19 @@ class Goal:
              f"Account {g['account']:,.0f}; daily loss limit {g['daily_loss_pct']} %, overall {g['overall_loss_pct']} %, target {g['target_pct']} %, "
              f"wanted {g['monthly_pct'][0]}-{g['monthly_pct'][1]} % a month from {g['strategies']} strategies. Trained to {g['cut']}; unseen years {g['unseen_years']}.", '']
         if waiting:
-            L += ['## Waiting for the owner', ''] + [f"- {spec}: round {k} on {', '.join(todo)} starts on emptied collections and needs \"Allow destructive actions\" "
+            L += ['## Waiting for the account owner', ''] + [f"- {spec}: round {k} on {', '.join(todo)} starts on emptied collections and needs \"Allow destructive actions\" "
                                                       f"(the account owner's yes goes into `destructive_ok` of the goal file; tick before, untick after)." for spec, k, todo in waiting] + ['']
         L += ['## Result', '', SOLVER.md(out), '', '## The screens', '',
               f"A market passes a round with at least {g['screen_share_pct']} % profitable record-years on the unseen years and a positive summed net; "
               f"a family needs {g['rounds_required']} rounds. Every method below was a new try on the same unseen years: the more tries, the less a pass proves.", '']
         for m in s.methods:
-            rows = states[m.spec]
+            rows = states[m]
             if not any(r['done'] or r['skipped'] for r in rows.values()): L += [f"### {m.spec}: not started", '']; continue
             L += [f"### {m.spec}  (`{os.path.relpath(m.dir, s.run_dir)}`)", '',
                   '| Market | ' + ' | '.join(f'Round {k}' for k in range(1, g['rounds_required'] + 1)) + ' | Family |', '|---|' + '---|' * (g['rounds_required'] + 1)]
             for k, r in rows.items():
                 cells = [(f"{x['share']} %, net {x['fwd_net']:+,.0f}, {x['records']} records" if x and x.get('share') is not None else ('too few records' if x else '-')) for x in r['rounds']]
-                L.append(f"| {k} | " + ' | '.join(cells) + f" | {'yes' if r['family'] else ('no data, skipped' if r['skipped'] else 'no')} |")
+                L.append(f"| {k} | " + ' | '.join(cells) + f" | {'yes' if r['family'] else (('skipped: ' + open(os.path.join(m.dir, 'collections', f'{k}.skipped')).read().strip()) if r['skipped'] else 'no')} |")
             L.append('')
         L += ['## Limits of these figures', '', '- They are the builder\'s backtests. Nothing here was checked in MetaTrader yet.',
               '- Day results are closed trades by closing day: losses open inside a day are not in the worst-day figure.',
@@ -104,15 +128,21 @@ class Goal:
     def log(s, text):
         open(os.path.join(s.run_dir, s.tag + '.journal.log'), 'a').write(f'{now()} {text}\n')
     def run(s):
-        """Method after method: round 1 everywhere it has not run (deletes nothing), later rounds where the owner allowed
-        the emptying. A method that needs the owner does not stop the others. Solve whenever a family appears."""
+        """Method after method: round 1 everywhere it has not run (deletes nothing), later rounds where the account owner allowed
+        the emptying. A method that needs the account owner does not stop the others. Solve whenever a family appears."""
         t0 = time.time(); budget = (s.g.get('budget_hours') or 1e9) * 3600; waiting = []; failed = []
         for m in s.methods:
+            held = set()
             while True:
-                rows = m.state(); nx = m.next_round(rows)
+                rows = m.state(); nx = m.next_round(rows, held)
                 if not nx: break
                 k, todo = nx
-                if k > 1 and not s.g.get('destructive_ok'): waiting.append((m.spec, k, todo)); break
+                if k > 1:                                        # the yes may name markets: only those collections are emptied
+                    allow = s.g.get('destructive_markets') or todo
+                    out_of = [x for x in todo if x not in allow] if s.g.get('destructive_ok') else todo
+                    if out_of: waiting.append((m.spec, k, out_of)); held.update(out_of)
+                    todo = [x for x in todo if x not in out_of]
+                    if not todo: continue
                 if time.time() - t0 > budget: break
                 [os.makedirs(os.path.join(m.dir, d), exist_ok=True) for d in ('logs', 'config', 'collections', 'years', 'results', 'backup')]; say(f'{m.spec} round {k}:', ' '.join(todo)); s.log(f"Goal {s.tag} (SBP): {m.spec} round {k} on {' '.join(todo)}")
                 lf = open(os.path.join(m.dir, f'screen-r{k}.out'), 'a')
@@ -123,7 +153,7 @@ class Goal:
                     if after[x]['done'] < k: open(os.path.join(m.dir, 'collections', f'{x}.skipped'), 'w').write(f'round {k}: no result, {now()}\n') if os.path.isdir(os.path.join(m.dir, 'collections')) else None
                 if all(after[x]['done'] < k for x in todo): failed.append(f'{m.spec} round {k} (screen.sh exit {r.returncode})'); break
             states = s.states()
-            if any(r['family'] for r in states[m.spec].values()):
+            if any(r['family'] for r in states[m].values()):
                 out = s.solve(states)
                 if [v for v in out['variants'] if not v['misses']]:
                     s.report(states, out, f'a variant meets the goal after {m.spec}', waiting); s.log(f"Goal {s.tag} (SBP): MET on builder figures after {m.spec}; report {s.tag}.report.md"); return 0
@@ -131,7 +161,7 @@ class Goal:
         states = s.states(); out = s.solve(states)
         why = ('the budget is spent' if time.time() - t0 > budget else 'every experiment in the plan has run as far as it may: READ THE SCREENS, DECIDE THE NEXT EXPERIMENTS, add them to "plan" and start run again') + (f"; no result from {', '.join(failed)}" if failed else '')
         ok = s.report(states, out, why, waiting)
-        s.log(f"Goal {s.tag} (SBP): {'MET on builder figures' if ok else 'NOT MET'} ({why}){'; WAITS FOR THE OWNER: destructive switch for ' + ', '.join(f'{a} round {b}' for a, b, c in waiting) if waiting else ''}; report {s.tag}.report.md")
+        s.log(f"Goal {s.tag} (SBP): {'MET on builder figures' if ok else 'NOT MET'} ({why}){'; WAITS FOR THE ACCOUNT OWNER: destructive switch for ' + ', '.join(f'{a} round {b}' for a, b, c in waiting) if waiting else ''}; report {s.tag}.report.md")
         return 0 if ok else (4 if waiting else 3)
 
 def new(a):
@@ -161,7 +191,7 @@ if __name__ == '__main__':
     G = Goal(a.goal); states = G.states()
     if a.cmd == 'status':
         for m in G.methods:
-            rows = states[m.spec]; print(f"{m.spec}  ({os.path.relpath(m.dir, G.run_dir)})  next: {m.next_round(rows)}")
+            rows = states[m]; print(f"{m.spec}  ({os.path.relpath(m.dir, G.run_dir)})  next: {m.next_round(rows)}")
             for k, r in rows.items(): print(f"  {k:8} rounds done {r['done']}, {'family' if r['family'] else ('alive' if r['alive'] and r['done'] else ('failed' if r['done'] else ('skipped' if r['skipped'] else 'not screened')))}")
     elif a.cmd == 'solve':
         out = G.solve(states); G.report(states, out, 'solve only: nothing was started'); print(open(os.path.join(G.run_dir, G.tag + '.report.md')).read())

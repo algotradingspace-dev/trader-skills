@@ -126,8 +126,43 @@ built on it), Dec 2026. "Verified" = scripts ran it unattended and checked what 
   swaps, commission, minimum spread). Right after a symbol change the page can still show the previous symbol's
   digits and swaps: read twice, 3 s apart, until both reads agree.
 
+- Custom costs: `scripts/symbol_costs.py apply` adds a custom Symbol Settings record (commission and swap groups set
+  to Custom) and reads the market back; removing the custom record brings the original values back. Set costs only
+  through it or by hand on that page, and read the market back afterwards.
+
+## Strategy Editor: load one strategy on a market (verified)
+
+- Market: `ui_navigate strategy-editor`, then `ui_set_option` `market-server`, `market-symbol`, `market-period`
+  (period in minutes, `"60"`). Wait until `domain.market` reads back `{server, symbol, period}` and `busy` is false.
+- Strategy: `ui_apply_document {target: "strategy", document: <strategy object>}`. An exported collection record holds
+  it as a JSON **string** in `record.strategy`: parse it first. The answer's `data.magicNumber` is the editor's magic
+  number; it matched the record's on every record tried.
+- The editor backtests on the Data Horizon in force: set the window first (`pv2.py horizon train`).
+
+## Multi Market (verified)
+
+- Tests the **Strategy Editor's** strategy, not a collection. `ui_navigate strategy-multi-market`, then
+  `ui_apply_document {target: "multi-market-run", document: {settings: {selectionMode: "manual", servers: [],
+  symbols: [..], periods: [60], maxTests: <symbols + 1>}, criteria: [{metricType: "minNetProfit", value: 0}],
+  start: true}}`. `servers: []` = the editor's server.
+- Running: `values["mm-running"]`; progress `mm-progress` (0-100), `mm-calculated`, `mm-validated`. Also in
+  `domain.run` (`isRunning`, `calculated`, `validated`, `expected`).
+- Result: `domain.results` is an **object** `{rows: [...]}` (not a list). Each row `{market: {server, symbol, period},
+  stats: {profit, netBalance, profitPercent, profitFactor, countOfTrades, winTrades, maxDrawdown, maxDrawdownPercent,
+  returnToDrawdown, sharpeRatio, rSquared, stagnation, ...}, isPassed, isMissing, error}`. The editor's own market is
+  the first row: test markets are the others.
+- Window: the current Data Horizon. The editor's market row reproduces the record's stored training profit when the
+  data covers the whole warm-up; a market whose data starts inside the warm-up reads slightly different.
+- Writes nothing to any collection.
+
+## Expert export (used by `scripts/fidelity_variant.py`)
+
+- `ui_inspect_expert {document: <strategy>, market: {...}}` composes the EA and reports it; spends nothing.
+- `ui_export_expert {document, market, artifacts: ["compiled"], delivery: "url"}` (read only) answers a signed URL per
+  artifact. Compiling uses the builder's compile quota: a refusal that names a quota or limit is a wait, not an error.
+
 ## Not verified by us
 
-`ui_export_expert`, `ui_inspect_expert`, the Monte Carlo, Multi Market, Walk Forward and Optimizer run documents,
-and `collection-records` are described in `mcp-operation.md` and the vendor's documentation; our scripts do not
-call them yet. Check the answer's shape the first time you use one.
+The Monte Carlo, Walk Forward and Optimizer run documents and `collection-records` are described in
+`mcp-operation.md` and the vendor's documentation; our scripts do not call them yet. Check the answer's shape the
+first time you use one.

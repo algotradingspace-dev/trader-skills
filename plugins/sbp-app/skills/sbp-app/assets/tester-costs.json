@@ -1,0 +1,28 @@
+{
+ "about": "What YOUR broker's MetaTrader tester charges, per data server (as the builder names it) and symbol, in the builder's Symbol Settings terms. Empty on purpose: measure your own with scripts/mql5/CostProbe.mq5 + scripts/cost_probe_read.py (references/builder-vs-metatrader.md), then set the builder equal with scripts/symbol_costs.py. rules.cost_issues compares a market against this file; a market without an entry is refused by pv2.py gen until measured (or cost_exception). SBP_TESTER_COSTS can point at a file elsewhere.",
+ "fields": {
+  "commissionType": "the builder's commission type: 0 currency per lot at close (round trip), 1 per lot per side, 2 fixed at close, 3 fixed per side, 4 percent at close, 5 percent per side",
+  "commission": "the value in that type (a round-trip amount per lot for type 0)",
+  "swapLong": "swap per lot per night for a long position, in the broker's own basis (the symbol specification's value)",
+  "swapShort": "the same for a short position",
+  "tripleSwapDay": "weekday that charges three nights (0 Sunday ... 3 Wednesday ... 6 Saturday)",
+  "note": "free text: how it was measured",
+  "measured": "YYYY-MM-DD HH:MM of the measurement",
+  "tester_symbol": "the symbol's name in the tester when it differs (a suffix)"
+ },
+ "example": {
+  "<data server as the builder names it>": {
+   "EURUSD": {
+    "commissionType": 0,
+    "commission": 7.0,
+    "swapLong": -6.5,
+    "swapShort": 1.2,
+    "tripleSwapDay": 3,
+    "note": "example values only, not a real broker's: replace with your measurement",
+    "measured": "YYYY-MM-DD HH:MM",
+    "tester_symbol": "EURUSD"
+   }
+  }
+ },
+ "servers": {}
+}

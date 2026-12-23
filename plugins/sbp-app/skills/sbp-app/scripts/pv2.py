@@ -4,7 +4,7 @@ Changes builder settings (Data Horizon, generator config, collection options); `
 anything and it refuses unless every record came from this run folder.
 
   cd <run folder>   (or PV2_RUN=<run folder>)
-  pv2.py horizon train | <YEAR> | open | unseen   set and verify the Data Horizon (label GMT+2 always)
+  pv2.py horizon train | <YEAR> | open | unseen | val   set and verify the Data Horizon (label GMT+2 always)
   pv2.py config                          write config/<variant>.config.json for every variant (no builder call)
   pv2.py gen <variant> <SYMBOL> [min]    apply config, run, export -> collections/<SYMBOL>-<variant>-after.collection.json
   pv2.py coll <capacity> <similar 0|1> <resolve 0|1> <sortKey>   collection options (global in the app)
@@ -14,8 +14,21 @@ anything and it refuses unless every record came from this run folder.
 
 Environment (so no run needs its own edited copy):
   PV2_SERVER (required: the data server as the builder names it)  PV2_PERIOD (H1)  PV2_TRAIN "warm-up start,trade start,end" (required)
+  PV2_VAL "from,to"  the validation window for `horizon val` / PV2_YEARS=val: after the training cut, before the unseen data
   PV2_YEARS  unseen years to read (default: six before the window, every one after it)   PV2_DATA_END (today)
   PV2_YEARSDIR (years)  PV2_TAG (suffix in file names, e.g. r2)  SBP_DEVICE when more than one tab is online
+  PV2_THREADS   generator threads 1-4 (default 4; fewer while the PC runs other heavy work)
+  PV2_CRITERIA  a JSON file of acceptance criteria {"full": [...], "is": [...], "oos": [...]} (else the run's
+                config/criteria.json, else CRITERIA in this file); the profit factor floor check still applies
+  PV2_MIN_FROM  YYYY-MM-DD: refuse to generate when the loaded window's first bar is later (long-training experiments)
+  PV2_OWN_RUNS  earlier run folders joined by ':' whose records `empty` may remove too (same market and period)
+  PV2_RELOAD_EACH_MARKET=1  reload the builder tab before each market's generation (for a browser whose tab runs out of
+                memory in a new market's first seconds); runs only inside the job that owns the device
+  Gates before every generation (rules.py; references/builder-vs-metatrader.md): a forex cross is refused unless the
+  run config has "market_match_exception"; a feature that does not match MetaTrader unless "feature_match_exception"
+  (PV2_FEATURE_EXCEPTION), an unverified one unless "fidelity" (PV2_FIDELITY, the fidelity result's file); a Max Spread
+  cap under the server's Minimum spread; Symbol Settings costs that differ from assets/tester-costs.json unless
+  "cost_exception" (PV2_COST_EXCEPTION). Each refusal says why.
 The base generator config is the run's config/conservative.config.json, else the skill's assets copy.
 """
 import copy, json, os, re, sys, time
@@ -25,7 +38,7 @@ sys.path.insert(0, SKILL)
 from sbp import Sbp
 from export_collection import export, slug
 
-SERVER, PER = os.environ.get('PV2_SERVER') or sys.exit('set PV2_SERVER to the data server as the builder names it'), os.environ.get('PV2_PERIOD') or sys.exit('set PV2_PERIOD (H1, M30, ...)')   # new pairs: imported MetaQuotes data (imported data only)
+SERVER, PER = os.environ.get('PV2_SERVER') or sys.exit('set PV2_SERVER to the data server as the builder names it'), os.environ.get('PV2_PERIOD') or sys.exit('set PV2_PERIOD (H1, M30, ...)')   # imported broker data only
 TZ2 = '(GMT+02:00) Helsinki, Kiev, Riga, Sofia, Tallinn, Vilnius'
 TRAIN = tuple((os.environ.get('PV2_TRAIN') or sys.exit('set PV2_TRAIN to "warm-up start,trade start,end" (dates, the end is exclusive)')).split(','))
 DATA_END = os.environ.get('PV2_DATA_END') or time.strftime('%Y-%m-%d')
@@ -46,6 +59,9 @@ def window(name):
     if name == 'train': return TRAIN
     if name == 'unseen':   # every day after the training window, 60 days of warm-up
         return (time.strftime('%Y-%m-%d', time.gmtime(time.mktime(time.strptime(TRAIN[2], '%Y-%m-%d')) - 60 * 86400)), TRAIN[2], DATA_END)
+    if name == 'val':   # a validation window after the training cut and before the unseen data, read free in the builder
+        f, t = (os.environ.get('PV2_VAL') or sys.exit('set PV2_VAL to "from,to" for the validation window')).split(',')
+        return (time.strftime('%Y-%m-%d', time.gmtime(time.mktime(time.strptime(f, '%Y-%m-%d')) - 60 * 86400)), f, t)
     if name == 'open': return (TRAIN[0], TRAIN[1], DATA_END)     # training window plus every unseen day after it was documented, not written)
     y = int(name)
     warm = time.strftime('%Y-%m-%d', time.gmtime(time.mktime(time.strptime(f'{y}-01-01', '%Y-%m-%d')) - 60 * 86400))
@@ -135,10 +151,15 @@ def build(variant, minutes):
     base = json.load(open(own if os.path.exists(own) else os.path.join(SKILL, '..', 'assets', 'conservative.config.json')))
     d = {k: copy.deepcopy(base[k]) for k in ('version', 'settings', 'template', 'indicators', 'criteria')}
     ch = VARIANTS[variant]
-    d['settings'].update(searchBest=1, oosPercent=ch.get('oos', 30), maxWorkingMinutes=minutes, threadCount=4,
+    d['settings'].update(searchBest=1, oosPercent=ch.get('oos', 30), maxWorkingMinutes=minutes, threadCount=int(os.environ.get('PV2_THREADS', '4')),
                          searchBalance=ch.get('balance', 'explore'), stallLimit=500)
     d['indicators']['traits']['isDefaultParameters'] = ch.get('trait', True)
     d['criteria'] = copy.deepcopy(CRITERIA)
+    # Acceptance criteria are the run's choice, not the script's: PV2_CRITERIA (a JSON file) or the run's
+    # config/criteria.json replaces CRITERIA above; the profit factor floor check below still applies.
+    cf = os.environ.get('PV2_CRITERIA') or os.path.join(HERE, 'config', 'criteria.json')
+    if os.path.exists(cf):
+        d['criteria'] = {k: json.load(open(cf)).get(k, []) for k in ('full', 'is', 'oos')}
     if d['settings']['oosPercent'] == 0:
         d['criteria']['is'] = []; d['criteria']['oos'] = []
     if ch.get('simple'):
@@ -162,8 +183,55 @@ def build(variant, minutes):
     return d
 
 
+def fresh_tab(s, sym):
+    """Opt-in (PV2_RELOAD_EACH_MARKET=1): start every market from a freshly loaded page, for a browser whose tab runs out
+    of JavaScript memory in a new market's first seconds, faster than tab_mem_guard.py can react. Runs only inside the
+    job that owns the device, before any generator is started."""
+    if os.environ.get('PV2_RELOAD_EACH_MARKET') != '1': return
+    v = s.ui('ui_inspect', view='state')['data']['values']
+    if v.get('generator-running'): raise SystemExit('generator is running: not reloading the tab')
+    r = s.ui('ui_reload')
+    if r.get('outcome') == 'blocked': raise SystemExit('reload refused (a job runs or unsaved edits): ' + json.dumps(r)[:400])
+    time.sleep(15)
+    for i in range(30):
+        try:
+            v = s.ui('ui_inspect', view='state')['data']['values']
+            if not v.get('busy'): log('reloaded the tab before', sym, 'after', 15 + 5 * i, 's'); return
+        except Exception as e:
+            if i == 29: raise SystemExit(f'tab did not come back after the reload before {sym}: {e!r}'[:300])
+        time.sleep(5)
+    raise SystemExit(f'tab still busy 165 s after the reload before {sym}')
+
+
 def gen(s, variant, sym, minutes):
+    # Generate only where the builder matches MetaTrader (rules.py). A forex cross (no account currency) is refused
+    # while rules.MATCH_ONLY_ACCOUNT_PAIRS is on, unless the run config says why in "market_match_exception".
+    import rules
+    okm, why = rules.market_matches_mt5(sym)
+    own = os.path.join(HERE, 'config', 'conservative.config.json')
+    if not okm and not (os.path.exists(own) and json.load(open(own)).get('market_match_exception')):
+        raise SystemExit(why + '. Pick a pair with the account currency, or set "market_match_exception": "<why>" in the run config.')
+    # Features: refused ones need "feature_match_exception", unverified ones a fidelity check named in the run config
+    # ("fidelity") or PV2_FIDELITY (rules.template_gate).
     doc = build(variant, minutes)
+    rc = json.load(open(own)) if os.path.exists(own) else json.load(open(os.path.join(SKILL, '..', 'assets', 'conservative.config.json')))
+    if os.environ.get('PV2_FIDELITY'): rc['fidelity'] = os.environ['PV2_FIDELITY']
+    if os.environ.get('PV2_FEATURE_EXCEPTION'): rc['feature_match_exception'] = os.environ['PV2_FEATURE_EXCEPTION']
+    rules.template_gate(doc, rc)
+    # Costs: the market's Symbol Settings must charge what the MetaTrader tester charges (rules.cost_issues against
+    # assets/tester-costs.json; set them with symbol_costs.py), and a Max Spread cap must be above its Minimum spread.
+    import preflight
+    if os.environ.get('PV2_COST_EXCEPTION'): rc['cost_exception'] = os.environ['PV2_COST_EXCEPTION']
+    cur, _ = preflight.symbol_settings(s, SERVER, sym)
+    st = cur.get('settings') or {}
+    why = rules.max_spread_issue(doc, st.get('minSpread'))
+    if why and not rc.get('feature_match_exception'):
+        raise SystemExit(f'{SERVER} {sym}: {why}. Raise the cap, or set "feature_match_exception": "<why>" in the run config.')
+    bad = rules.cost_issues(SERVER, sym, st)
+    if bad and not rc.get('cost_exception'):
+        raise SystemExit(f'{SERVER} {sym}: builder costs differ from the MetaTrader tester: ' + '; '.join(bad) +
+                         '. Measure and set them (references/builder-vs-metatrader.md, symbol_costs.py), or "cost_exception": "<why>" in the run config.')
+    fresh_tab(s, sym)
     json.dump(doc, open(os.path.join(HERE, 'config', f'{variant}{TAG}-{sym}.config.json'), 'w'), indent=1)
     horizon(s, 'train')   # a failed years step once left the window on 2024 and two markets were generated on it
     s.ui('ui_navigate', destination='generator')
@@ -186,6 +254,12 @@ def gen(s, variant, sym, minutes):
     last = time.mktime(time.strptime(m_to.group(1), '%b %d, %Y')) if m_to else None; cut = time.mktime(time.strptime(TRAIN[2], '%Y-%m-%d'))
     if last is None or not (cut - 4 * 86400 <= last <= cut):
         raise SystemExit('NOT THE TRAINING WINDOW: ' + str(v.get('generator-data-summary')))
+    # A long-training experiment is only one if the data reaches back. PV2_MIN_FROM (YYYY-MM-DD, opt-in) refuses a window
+    # whose first bar is later; the summary's "From:" is the loaded window's first day.
+    if os.environ.get('PV2_MIN_FROM'):
+        m_from = re.search(r'From: (\w{3} \d{1,2}, \d{4})', v.get('generator-data-summary') or '')
+        if not m_from or time.mktime(time.strptime(m_from.group(1), '%b %d, %Y')) > time.mktime(time.strptime(os.environ['PV2_MIN_FROM'], '%Y-%m-%d')):
+            raise SystemExit('DATA STARTS TOO LATE (PV2_MIN_FROM ' + os.environ['PV2_MIN_FROM'] + '): ' + str(v.get('generator-data-summary')))
     r = s.ui('ui_apply_document', target='generator-config', document=doc)
     if r.get('outcome') not in ('completed', 'unchanged'):
         raise SystemExit('config refused: ' + json.dumps(r)[:1500])
@@ -200,18 +274,43 @@ def gen(s, variant, sym, minutes):
         'trait default params', v.get('generator-template-trait-default-parameters'), 'criteria', (r.get('data') or {}).get('criteriaCount'))
     before = xport(s, sym, os.path.join(HERE, 'collections', f'{sym}-{variant}{TAG}-before.collection.json')) if count(v) else []
     s.ui('ui_navigate', destination='generator')
-    ok(s.ui('ui_click', target='start-generator'), 'start'); t0 = time.time(); time.sleep(8)
+    for k in range(24):   # Start stays disabled for a while after the config is applied ("market data loads")
+        r = s.ui('ui_click', target='start-generator')
+        if r.get('outcome') == 'blocked' and 'data loads' in str(r.get('message')) and k < 23:
+            if k == 0: log('start waits: market data still loading')
+            time.sleep(5); continue
+        break
+    ok(r, 'start'); t0 = time.time(); off = 0; time.sleep(8)
     while time.time() - t0 < (minutes + 15) * 60:
-        try: d = s.ui('ui_get_operation_status', wait_seconds=15).get('data', {})
+        try: r = s.ui('ui_get_operation_status', wait_seconds=15); d = r.get('data', {})
         except Exception as e: log('status err', repr(e)[:200]); time.sleep(10); continue
+        if not d and 'not connected' in str(r.get('text', '')):
+            off += 1; log('device offline', off, 'of 6'); time.sleep(20)
+            if off >= 6:   # the tab dropped off the bridge: usually out of memory or a sleeping/discarded tab (SKILL.md)
+                raise SystemExit('SBP device went offline during generation (2 min): check the browser tab before restarting '
+                                 '(an "Out of Memory" page, a sleeping tab), reload it and reconnect')
+            continue
+        off = 0
         if d and not d.get('running') and time.time() - t0 > 30: break
-    st = s.ui('ui_inspect', view='state')['data']
+    r = s.ui('ui_inspect', view='state')
+    if 'data' not in r: raise SystemExit('state read after generation failed: ' + json.dumps(r)[:200])
+    st = r['data']
     json.dump(st, open(os.path.join(HERE, 'logs', f'gen-{sym}-{variant}{TAG}.state.json'), 'w'), indent=1)
     v = st['values']
+    # A state read after a long run once came back with every generator value null, so count(v) was 0, nothing was
+    # exported and hundreds of accepted records were written off as "accepted nothing". Read again on the Generator
+    # page; if the values stay empty, export anyway.
+    for k in range(4):
+        if v.get('generator-outcome') is not None or v.get('generator-target-collection-count') is not None: break
+        log('state read after generation came back empty, reading again', k + 1, 'of 4'); time.sleep(15)
+        s.ui('ui_navigate', destination='generator'); r2 = s.ui('ui_inspect', view='state')
+        if 'data' in r2: st = r2['data']; v = st['values']
+    blind = v.get('generator-target-collection-count') is None
+    if blind: log('generator values still empty: exporting the collection anyway')
     stats = {k: v.get(k) for k in ('generator-outcome', 'generator-calculated', 'generator-accepted', 'generator-seed', 'generator-target-collection-count',
                                    'generator-target-collection-added', 'generator-target-collection-refused', 'generator-target-collection-pruned',
                                    'generator-target-collection-correlated', 'generator-target-collection-duplicates', 'generator-run-conditions')}
-    after = xport(s, sym, os.path.join(HERE, 'collections', f'{sym}-{variant}{TAG}-after.collection.json')) if count(v) else []
+    after = xport(s, sym, os.path.join(HERE, 'collections', f'{sym}-{variant}{TAG}-after.collection.json')) if (count(v) or blind) else []
     old = {x['magicNumber'] for x in before}
     new = [x['magicNumber'] for x in after if x['magicNumber'] not in old]
     json.dump(new, open(os.path.join(HERE, 'collections', f'{sym}-{variant}{TAG}.magics.json'), 'w'))
@@ -244,7 +343,9 @@ def recalc(s, sym, out):
     ok(U(s, 'ui_click', target='recalculate-collection'), 'recalculate'); t0 = time.time(); time.sleep(3)
     while time.time() - t0 < 1800:
         U(s, 'ui_get_operation_status', wait_seconds=15)
-        if not U(s, 'ui_inspect', view='state')['data']['values'].get('collection-recalculate-running'): break
+        v = (U(s, 'ui_inspect', view='state').get('data') or {}).get('values')   # a dropped device answers without 'data'
+        if v is None: time.sleep(20); continue
+        if not v.get('collection-recalculate-running'): break
     recs = xport(s, sym, out)
     return len(recs), round(time.time() - t0)
 
@@ -270,8 +371,12 @@ def empty(s, sym):
     """Remove the market's collection, but only if every record in it was created by this test run
     (its magics files). Backup first. Needs 'Allow destructive actions' ticked in SBP Settings (the account owner's OK)."""
     mine = set()
-    for f in os.listdir(os.path.join(HERE, 'collections')):
-        if f.startswith(sym + '-') and f.endswith('.magics.json'): mine |= set(json.load(open(os.path.join(HERE, 'collections', f))))
+    # PV2_OWN_RUNS (folders joined by ':') adds the magics of earlier runs of yours on the same market and period, so a
+    # new experiment can start on a collection an earlier experiment filled (screen.sh CLEAR_FROM, goal.py "clear_from").
+    for d in [HERE] + [x for x in os.environ.get('PV2_OWN_RUNS', '').split(':') if x]:
+        cd = os.path.join(d, 'collections')
+        for f in (os.listdir(cd) if os.path.isdir(cd) else []):
+            if f.startswith(sym + '-') and f.endswith('.magics.json'): mine |= set(json.load(open(os.path.join(cd, f))))
     U(s, 'ui_navigate', destination='collection')   # a run that accepted nothing leaves no collection
     for k in range(4):
         v0 = U(s, 'ui_inspect', view='state').get('data')
@@ -309,10 +414,12 @@ if __name__ == '__main__':
         if cmd == 'horizon': horizon(s, a[0])
         elif cmd == 'gen': gen(s, a[0], a[1], int(a[2]) if len(a) > 2 else 20)
         elif cmd == 'recover':   # recover <variant> <SYMBOL>: export after a run whose export failed; magics = new since <variant>-before
-            before = {x['magicNumber'] for x in json.load(open(os.path.join(HERE, 'collections', f'{a[1]}-{a[0]}-before.collection.json')))['records']}
-            after = xport(s, a[1], os.path.join(HERE, 'collections', f'{a[1]}-{a[0]}-after.collection.json'))
+            # PV2_TAG names the files as gen does; gen writes no -before file when the collection was empty
+            bf = os.path.join(HERE, 'collections', f'{a[1]}-{a[0]}{TAG}-before.collection.json')
+            before = {x['magicNumber'] for x in json.load(open(bf))['records']} if os.path.exists(bf) else set()
+            after = xport(s, a[1], os.path.join(HERE, 'collections', f'{a[1]}-{a[0]}{TAG}-after.collection.json'))
             new = [x['magicNumber'] for x in after if x['magicNumber'] not in before]
-            json.dump(new, open(os.path.join(HERE, 'collections', f'{a[1]}-{a[0]}.magics.json'), 'w')); log('recovered', a[0], a[1], 'new records', len(new))
+            json.dump(new, open(os.path.join(HERE, 'collections', f'{a[1]}-{a[0]}{TAG}.magics.json'), 'w')); log('recovered', a[0] + TAG, a[1], 'new records', len(new), '(no -before file: collection was empty)' if not os.path.exists(bf) else '')
         elif cmd == 'coll': coll(s, *a)
         elif cmd == 'years': years(s, a)
         elif cmd == 'empty': empty(s, a[0])

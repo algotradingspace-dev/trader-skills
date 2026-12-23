@@ -14,6 +14,9 @@ for M in "$@"; do
   [ -f STOP ] && { echo "STOP file: chain stopped"; exit 1; }
   [ -f collections/$M-${V}r$R.magics.json ] && continue
   if [ "$R" -gt 1 ]; then pv empty $M || pv empty $M || { echo "could not empty $M before r$R: chain stopped"; exit 1; }; fi
+  # CLEAR_FROM (earlier run folders joined by ':') = round 1 starts on an empty collection when every record in it came
+  # from those runs (backup first); otherwise the market is skipped, never mixed with another experiment's records.
+  if [ "$R" -eq 1 ] && [ -n "${CLEAR_FROM:-}" ]; then PV2_OWN_RUNS="$CLEAR_FROM" pv empty $M || PV2_OWN_RUNS="$CLEAR_FROM" pv empty $M || { echo "could not clear $M before r1: skipped"; continue; }; fi
   PV2_TAG=r$R pv gen $V $M $MIN || { [ "$R" -gt 1 ] && [ -f collections/$M-${V}r$R-before.collection.json ] && { echo "$M r$R: a retry would not start empty"; exit 1; }; PV2_TAG=r$R pv gen $V $M $MIN; } || { echo "GEN FAILED $M r$R"; continue; }
   N=$(nrec collections/$M-${V}r$R.magics.json)
   if [ "$N" -gt 0 ]; then

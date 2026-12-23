@@ -46,6 +46,11 @@ the collection fills with one idea. Check what it pins before you start (read th
 the built-in Conservative template: entry and exit both at the bar open with no exit rule means one-bar trades, and
 a "pause after exit" is on.
 
+Features the builder and MetaTrader do not compute alike stay out of the template unless a fidelity check on your own
+data shows they match (`builder-vs-metatrader.md`): in the bundled `assets/conservative.config.json` the stop loss is
+fixed (`isTrailing` false), ATR break-even is not offered, and Max Spread protection is on at twice the symbol's
+spread with a floor. `pv2.py gen` runs `rules.template_gate` on the composed document and refuses what does not match.
+
 ## Collection
 
 | Setting | Option id | Default | Recommended | Note |
@@ -65,6 +70,12 @@ pruning confirmation appears (`collection-pruning-pending` true), do not confirm
 - The end date is exclusive. Start 60 days before the first traded day so indicators are warmed up, and use
   trade start for the first traded day.
 - Settings (account currency, initial balance, leverage) must equal the MetaTrader test you will compare with.
+- Symbol Settings costs (commission type and value, swap long and short, triple swap day) must equal what your
+  MetaTrader tester charges: measure them (`scripts/mql5/CostProbe.mq5`, `scripts/cost_probe_read.py`), set them
+  (`scripts/symbol_costs.py apply`) and record them in `assets/tester-costs.json`. `pv2.py gen` refuses a market whose
+  costs differ from that file.
+- Generate on markets whose profit currency is the account currency. The builder converts a cross's profit at one
+  fixed rate for the whole history, so a cross's money figures (net, drawdown, sizing) do not match MetaTrader.
 
 ## Validation pages (survivors only)
 

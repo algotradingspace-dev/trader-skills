@@ -4,7 +4,7 @@
     "name": "Algo Trading Space",
     "url": "https://algotradingspace.com"
   },
-  "description": "Claude Code plugins for traders: MetaTrader 4/5 and MQL5 development, platform automation, backtest research, and Strategy Builder Professional (SBP) through its MCP server, with the method to run strategy research and MetaTrader 5 backtests properly.",
+  "description": "Claude Code plugins for traders: MetaTrader 4/5 and MQL5 development, platform automation, backtest research, Strategy Builder Professional (SBP) through its MCP server, StrategyQuant X through its MCP server and the Theory of Edge Studio through its window, with the method to run strategy research and MetaTrader 5 backtests properly.",
   "plugins": [
     {
       "name": "mql5-development",
@@ -117,6 +117,39 @@
       ]
     },
     {
+      "name": "sqx-app",
+      "source": "./plugins/sqx-app",
+      "description": "StrategyQuant X through its built-in MCP server: generate only what is verified to trade the same in MetaTrader 5 (a gate on blocks, data and costs), guard the PC's memory during builds, patch exported EAs and compare SQX with MetaTrader trade by trade. Tested on SQX Pro build 145.3228.",
+      "license": "MIT",
+      "category": "trading",
+      "keywords": [
+        "strategyquant",
+        "sqx",
+        "strategy-builder",
+        "metatrader-5",
+        "mt5",
+        "mcp",
+        "backtesting",
+        "fidelity"
+      ]
+    },
+    {
+      "name": "toe-app",
+      "source": "./plugins/toe-app",
+      "description": "Drives the Theory of Edge Studio (Windows strategy generator with fixed trading-idea families) unattended through its window by UI Automation: data export, training per family with tester costs, the robustness suite, MT5 export, and a filter that keeps only what matches MetaTrader. Pinned to Studio 1.4.2, tested from 1.2.7.",
+      "license": "MIT",
+      "category": "trading",
+      "keywords": [
+        "theory-of-edge",
+        "strategy-generator",
+        "ui-automation",
+        "pywinauto",
+        "metatrader-5",
+        "mt5",
+        "backtesting"
+      ]
+    },
+    {
       "name": "mt5-httpapi",
       "source": {
         "source": "git-subdir",
@@ -124,7 +157,7 @@
         "path": ".agents",
         "ref": "master"
       },
-      "description": "MetaTrader 5 trading via REST for a running mt5-httpapi bridge \u2014 market data, orders, positions, history, and server-side technical analysis.",
+      "description": "MetaTrader 5 trading via REST for a running mt5-httpapi bridge — market data, orders, positions, history, and server-side technical analysis.",
       "license": "WTFPL",
       "category": "trading",
       "keywords": [

@@ -1,0 +1,9 @@
+{
+  "about": "Theory of Edge Studio versions this skill drives. The drivers in scripts/pc/ find controls by the Studio's automation ids; an update can move one. toe.py refuses a version outside min_tested..pinned (and any untested one) unless TOE_ALLOW_VERSION=1. Control trees for each tested version: tree-<version>.txt (toe.py dump makes a new one to compare).",
+  "pinned": "1.4.2",
+  "min_tested": "1.2.7",
+  "tested": ["1.2.7", "1.4.2"],
+  "notes": {
+    "1.2.7": "1.2.7 has no 'Study ends' field (setup.studyEnd): generate.py --study-end needs 1.4.2, so on 1.2.7 the data file itself must end at the cut. references/app.md describes 1.2.7."
+  }
+}

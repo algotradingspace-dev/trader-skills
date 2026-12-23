@@ -1,0 +1,9 @@
+{
+  "about": "What the MetaTrader tester of each server charges, per symbol (read it from the tester: Symbol Specification, or a probe EA that prints SYMBOL_SWAP_LONG/SHORT and one trade's commission). gen.py check refuses a Build task whose SQX commission or swap differ. Copy to tester-costs.json. The symbol key is the SQX symbol name before the first underscore.",
+  "servers": {
+    "YourBroker-Server": {
+      "EURUSD": {"commission": 5.5, "swapLong": -8.0, "swapShort": 1.5, "tripleSwapOn": "WEDNESDAY", "rolloutHour": "00:00",
+                 "note": "commission in account currency per lot round turn; swap in money per lot per night"}
+    }
+  }
+}

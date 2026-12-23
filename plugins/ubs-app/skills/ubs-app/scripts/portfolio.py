@@ -12,13 +12,13 @@
   portfolio.py export --applied applied.json --folder "C:\\...\\folder" [--magic fix]
         the set files, sized, ready for the EA; checks shared magic numbers first
 
-Facts this relies on (found , app 1.9):
+Facts this relies on:
 - A strategy's report gets into a portfolio with POST /api/portfolios/<pf>/add {members: [{type: "run", run, batch, key}]};
   the key comes from GET /api/runs/<run>/dossier -> correlation.sources[<strategy key>] = {batch, key}. It ends in the
   model (_ticks, _ohlc). A wrong key answers {added: 0, skipped: 1}, not an error.
 - A member then carries `daily` ({YYYY.MM.DD: closed result}; ask with full=true), `sizing` (how it was tested),
-  `is_window` (what it was optimised on) and `spec` (lot step and minimum). The answer is cut at about 100 KB: read
-  members one at a time with select=members.<n>.
+  `is_window` (what it was optimised on) and `spec` (lot step and minimum). The answer is cut at about 90 KB: read
+  members one at a time with select=members.<n>.<keys> (a member's trades_lite alone can be 40 KB).
 - Sizes are not stored in the portfolio: they go with each backtest and export call
   (members: [{id, sizing: {kind: "lots", lots}}]).
 `backtest` and `export` have not run from this script yet (the PC was busy when it was written): the first use is the test."""
@@ -55,10 +55,16 @@ def find_pf(u, name):
         if p['name'] == name: return p['id']
     return js(u.post('/api/portfolios', {'name': name}))['id']
 
+MEMBER_KEYS = 'id|name|symbol|tf|sizing|spec|is_window|source|window|numbers|magic|daily'
+
 def members(u, pf):
-    b = js(u.get(f'/api/portfolios/{pf}?brief=1')); out = []
-    for i, m in enumerate(b.get('members', [])):
-        f = js(u.get(f'/api/portfolios/{pf}', select=f'members.{i}', full=True))
+    # ?brief=1 itself passed the ~90 KB cut on a large portfolio; select=members.id is the id list alone
+    ids = js(u.get(f'/api/portfolios/{pf}', select='members.id')) or []; out = []
+    if not isinstance(ids, list): raise SystemExit(f'member ids of {pf} not read: {str(ids)[:200]}')
+    for i, mid in enumerate(ids):
+        m = {'id': mid}
+        # only the keys strategy() reads; trades_lite/entry_vols can push one member past the ~90 KB cut
+        f = js(u.get(f'/api/portfolios/{pf}', select=f'members.{i}.{MEMBER_KEYS}', full=True))
         if not isinstance(f, dict) or f.get('id') != m['id']: raise SystemExit(f'member {i} of {pf} could not be read in full')
         out.append(f)
     return out
