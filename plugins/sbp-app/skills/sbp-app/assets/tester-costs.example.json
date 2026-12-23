@@ -1,0 +1,8 @@
+{
+ "about": "What each MetaTrader 5 tester charges, in the builder's Symbol Settings terms. Written by scripts/tester_costs.py from a CostProbe run; read by rules.cost_issues (pv2.py gen) and symbol_costs.py. Keep yours at $SBP_TESTER_COSTS or ~/.config/sbp-app/tester-costs.json. Server = the data server's name as the builder shows it. commissionType 0 = currency per lot, round trip. tripleSwapDay 0-6 = Sunday-Saturday. Swaps in the symbol's own basis (its specification).",
+ "servers": {
+  "<builder-server>": {
+   "EURUSD": {"commissionType": 0, "commission": 4.5, "swapLong": -7.1, "swapShort": 2.3, "tripleSwapDay": 3, "tester_symbol": "EURUSD.r", "measured": "2026-12-23"}
+  }
+ }
+}
