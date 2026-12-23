@@ -97,6 +97,7 @@ Notes:
 | `SQX_VALIDATED`, `SQX_TESTER_COSTS` | sqx-app | no | Your copies of `assets/validated.example.json` and `assets/tester-costs.example.json` |
 | `TOE_HOST_JSON` | toe-app | no | Your copy of `host.example.json` (where the Studio and its PC are); default `host.json` beside the skill |
 | `TOE_ALLOW_VERSION` | toe-app | no | `1` to run on a Studio version outside the tested range, after comparing its controls |
+| `MT5_MCP_*`, `MT5_<NAME>_MCP_*` | toe-app | for runner `mcp` | The same MetaTrader MCP variables as metatrader-ai for the hold-out test; `MT5_<NAME>_MCP_URL`/`_TOKEN` and `MT5_<NAME>_METAEDITOR_MCP_URL`/`_TOKEN` for runner `mcp:NAME` (one terminal per broker) |
 
 Set them in your shell profile (`export SBP_MCP_KEY=...`; on Windows
 `setx SBP_MCP_KEY ...`) and restart Claude Code. Never put a key in a file you
@@ -162,7 +163,7 @@ The short version:
 | [metatrader-ai](./plugins/metatrader-ai) | MetaTrader 5's AI features: its MCP servers (tester, journals, MetaEditor compile) and AI Assistant, used safely; how to backtest properly in MT5 |
 | [ubs-app](./plugins/ubs-app) | The UBS Optimizer app through its own MCP server: optimisations, stress tests on real ticks, portfolios sized to loss limits, from one stated goal to portfolio variants |
 | [sqx-app](./plugins/sqx-app) | StrategyQuant X through its MCP server: generate only what the authors checked against MetaTrader (a gate on every build config), tester costs, the exported EA's overlap fix, a memory guard for a shared PC. Tested on SQX 145.3228 |
-| [toe-app](./plugins/toe-app) | The Theory of Edge Studio driven through its window (UI Automation, unattended): data export, training per family with tester costs, robustness suite, MT5 export, only what matches MetaTrader. Pinned to Studio 1.4.2, tested from 1.2.7 |
+| [toe-app](./plugins/toe-app) | The Theory of Edge Studio driven through its window (UI Automation, unattended): data export, training per family with tester costs, robustness suite, MT5 export, only what matches MetaTrader and enters outside the rollover hours; then the MetaTrader hold-out test (MT5's own MCP server or your runner), tables against chance, a portfolio for loss limits, goal mode. Pinned to Studio 1.4.2, tested from 1.2.7 |
 | [mql5-development](./plugins/mql5-development) | EA architecture, risk engine, signal generation, market regime, trade management |
 | [mql-developer](./plugins/mql-developer) | MQL4 **and** MQL5 language/API reference, indicators & UI, migration (vendored from ThomasPraun/mql-developer) |
 | [metatrader-platform](./plugins/metatrader-platform) | MT4/5 platform ops, Python API, journal monitoring |
