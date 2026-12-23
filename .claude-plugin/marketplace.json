@@ -136,7 +136,7 @@
     {
       "name": "toe-app",
       "source": "./plugins/toe-app",
-      "description": "Drives the Theory of Edge Studio (Windows strategy generator with fixed trading-idea families) unattended through its window by UI Automation: data export, training per family with tester costs, the robustness suite, MT5 export, and a filter that keeps only what matches MetaTrader. Pinned to Studio 1.4.2, tested from 1.2.7.",
+      "description": "Drives the Theory of Edge Studio (Windows strategy generator with fixed trading-idea families) unattended through its window by UI Automation: data export, training per family with tester costs, the robustness suite, MT5 export, and a filter that keeps only what matches MetaTrader and enters outside 22:00-02:00 server time; then the first MetaTrader test on unseen data (MetaTrader's own MCP server or your own runner), hold-out tables against chance, a portfolio sized for loss limits, a goal mode end to end, and a Studio-vs-MetaTrader gap audit. Pinned to Studio 1.4.2, tested from 1.2.7.",
       "license": "MIT",
       "category": "trading",
       "keywords": [

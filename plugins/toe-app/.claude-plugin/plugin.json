@@ -1,9 +1,9 @@
 {
   "name": "toe-app",
-  "description": "Drives the Theory of Edge Studio (Windows strategy generator with fixed trading-idea families) unattended through its window by UI Automation: data export, training per family with tester costs, the robustness suite, MT5 export, and a filter that keeps only what matches MetaTrader. Pinned to Studio 1.4.2, tested from 1.2.7.",
-  "version": "0.1.0",
+  "description": "Drives the Theory of Edge Studio (Windows strategy generator with fixed trading-idea families) unattended through its window by UI Automation: data export, training per family with tester costs, the robustness suite, MT5 export, and a filter that keeps only what matches MetaTrader and enters outside 22:00-02:00 server time; then the first MetaTrader test on unseen data (MetaTrader's own MCP server or your own runner), hold-out tables against chance, a portfolio sized for loss limits, a goal mode end to end, and a Studio-vs-MetaTrader gap audit. Pinned to Studio 1.4.2, tested from 1.2.7.",
+  "version": "0.2.0",
   "author": { "name": "Algo Trading Space", "url": "https://algotradingspace.com" },
   "homepage": "https://github.com/algotradingspace-dev/trader-skills/tree/main/plugins/toe-app",
   "license": "MIT",
-  "keywords": ["theory-of-edge", "strategy-generator", "ui-automation", "pywinauto", "metatrader-5", "mt5", "backtesting"]
+  "keywords": ["theory-of-edge", "strategy-generator", "ui-automation", "pywinauto", "metatrader-5", "mt5", "backtesting", "hold-out", "portfolio", "prop-firm", "mcp"]
 }

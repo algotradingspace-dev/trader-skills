@@ -20,6 +20,16 @@
   their control tree is compared (`TOE_ALLOW_VERSION=1`).
 
 ### Changed
+- **toe-app 0.2.0: the MetaTrader test, the tables, the portfolio and goal mode.** `mt5test.py` tests every export of
+  a symbol on the unseen period in the MetaTrader 5 Strategy Tester (real ticks, one line per EA and broker, net per
+  year), through `mt5run.py`: MetaTrader's own MCP server (`mcp`, `mcp:NAME` for one terminal per broker; it compiles
+  with MetaEditor and trusts a report only when the tester journal shows the run finished) or your own runner
+  (`cmd:COMMAND`, a JSON job in, the report's path out). `mt5_report.py` reads the HTML, XML and `.xlsx` reports.
+  `holdout_read.py` (tables against chance, real ticks >= 95 % History Quality, PF >= 1.5 for candidates), `pool.py`,
+  `propfolio.py`, `goal.py` (with `goal-fields.json`, `methods.json`, `references/goals.md`). **No new entries
+  22:00-02:00 server time** in `generate.py` and `mt5test.py` (`entry_hours.py`, `assets/entry-hours.json`, the same
+  rollover rule as the sbp-app's Entry Hours). The gap audit (`gap_subjects.py`, `gap_run.py`, `gap_compare.py`,
+  `gap_breakdown.py`, `gap_report.py`) and `reexport.py`. New `references/metatrader.md`.
 - **sbp-app 0.4.0: generate only what matches MetaTrader.** USD pairs only (the builder converts a cross's profit at
   one fixed rate); trailing stops only with Bar Open entries, break-even in pips, no ATR break-even; builder costs must
   equal the tester's (`assets/tester-costs.json`, `scripts/mql5/CostProbe.mq5` + `cost_probe_read.py` to measure them,

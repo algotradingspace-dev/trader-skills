@@ -1,0 +1,45 @@
+{
+ "_about": "A catalogue of tools, not a plan: each entry says what one kind of Theory of Edge experiment does and which plan fields it takes. Which to use, on what, in what order is decided by the model in the goal file's plan, with a reason (goal.py note). goal.py run carries out the plan entries in order.",
+ "holdout": {
+  "about": "one symbol: (export the training data up to the cut if asked) -> train each family in the Studio -> filter on the Studio's own in-sample / out-of-sample figures -> robustness suite -> MT5 export -> first MetaTrader test on the window after the data ends (real ticks) -> per-family tables against chance. Tables only: whether a family showed an edge is the model's reading",
+  "args": [
+   "symbol",
+   "families",
+   "session",
+   "engine",
+   "label",
+   "keep",
+   "oos_pf_min",
+   "rank",
+   "robustness",
+   "unseen",
+   "testers",
+   "costs"
+  ],
+  "costs_shape": "{\"commission_per_side\": 2.6, \"broker\": \"A\", \"spread\": \"export\"}: the training costs, equal to the tester that judges the hold-out (only what matches MetaTrader; assets/mt5-match.json costs)",
+  "data": "either data_file + data_contains (a file already in the Studio) or export {from, to, model} with dates as YYYY.MM.DD (made once; refused when it would replace a file of the same symbol and start date: that waits for the user)",
+  "unseen_shape": "{\"from\": \"YYYY-MM-DD\", \"to\": \"YYYY-MM-DD\"} of the MetaTrader test; it must start after the training file ends",
+  "testers_shape": "[\"A=mcp:A\", \"B=cmd:my-runner --broker B\"]: label=runner (scripts/mt5run.py: mcp, mcp:NAME or cmd:COMMAND); one worker per runner, the label is the broker in the tables",
+  "optional": [
+   "dir",
+   "model",
+   "limit",
+   "pool",
+   "market_match_exception",
+   "feature_match_exception",
+   "entry_hours_exception"
+  ],
+  "pool_shape": "{\"broker\": \"A\", \"families\": [\"00-Orb\"], \"eas\": [...]}: set by the model AFTER it read the tables, to let those EAs into the portfolio solver; absent = tables only",
+  "tools": [
+   "scripts/toe.py export-data",
+   "scripts/generate.py",
+   "scripts/mt5test.py (scripts/mt5run.py)",
+   "scripts/holdout_read.py",
+   "scripts/pool.py",
+   "scripts/propfolio.py"
+  ],
+  "deletes": "nothing. It changes the Studio's Setup choices (data item, session, families, engine) and adds results, exports and, with export, one data file",
+  "tested": true,
+  "tested_note": "December 2026: one family (H4Break) on USDJPY, Fast, keep 2, through goal.py run: training 271 s, suite on 5 candidates, 2 EAs exported, 4 MetaTrader lines (2 brokers) with 100% real ticks, tables and report written; 12 minutes in all. Not run yet: the export step with a new file, robustness skip, a pool that passes the gate"
+ }
+}

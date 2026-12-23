@@ -1,0 +1,6 @@
+{
+ "_about": "The rollover rule: no new entries 22:00-02:00 broker server time (around the daily rollover spreads widen and fills are unlike the tester's; the sbp-app applies the same rule as Entry Hours 02:00-21:59). ToE strategies run on a Chicago clock; the exported MT5 EA turns server time into Chicago time with a fixed offset (input ServerMinusChicago, export default 8 = a server on New York time + 7, the usual EET/EEST server). The blocked hours on the Chicago clock are therefore block_start - offset .. block_end - offset (8 -> 14:00-18:00 CT). generate.py keeps only strategies whose entry window cannot reach them and mt5test.py tests only those (scripts/entry_hours.py); --entry-hours-exception \"reason\" switches that off for one run. If the EA will run with another ServerMinusChicago, set it here or pass --server-minus-chicago: the blocked Chicago hours move with it. To use another block, change block_start / block_end.",
+ "block_start": "22:00",
+ "block_end": "02:00",
+ "server_minus_chicago": 8
+}

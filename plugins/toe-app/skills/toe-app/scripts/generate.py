@@ -19,8 +19,9 @@ It decides nothing: every choice is an argument and none has a default.
   --oos-pf-min     the Studio's own out-of-sample must be profitable with at least this profit factor; <= 0 = no such filter
   --rank           rdd (whole-file net over max drawdown) | studio (the Studio's order): who gets tested and kept first
   --robustness     run (the suite's "Run all" must say every test passed) | skip
-  --entry-hours-exception "reason"   keep strategies that can enter in the blocked server hours (only with an
-                   entry_hours.py module beside this script; without one the entry hours are not checked)
+  --entry-hours-exception "reason"   keep strategies that can enter 22:00-02:00 server time (the rollover rule:
+                   by default they are not candidates; entry_hours.py, window and ServerMinusChicago in
+                   ../assets/entry-hours.json, --server-minus-chicago for an EA that will run with another offset)
   --commission-per-side, --costs-broker, --spread   the training costs, which must equal the costs of the tester that
                    judges the hold-out: commission in USD per lot per
                    side as that broker's Symbol Settings / tester report charge it, the broker's name, spread 'export'
@@ -39,14 +40,10 @@ that is done is skipped, one that trained goes on with the suite. A family that 
 While it runs it keeps the Studio on the cores host.json gives it. Exit: 0 all families done, 2 some failed, 3 wrong data file.
 
 The split inside the file (in-sample / out-of-sample) is the Studio's current Setup choice: this script does not set it,
-it records what the Studio reports. What comes out is a candidate list, never a result: the hold-out is a MetaTrader test on the period after the file."""
+it records what the Studio reports. What comes out is a candidate list, never a result: the hold-out is mt5test.py."""
 import argparse, json, os, re, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import toe, analyze, match_rules  # noqa: E402
-try:
-    import entry_hours  # optional: a check of the entry hours in server time (not shipped)
-except ImportError:
-    entry_hours = None
+import toe, analyze, entry_hours, match_rules  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for k in ('symbol', 'families', 'session', 'engine', 'data-file', 'data-contains', 'label', 'out', 'robustness', 'rank'): ap.add_argument('--' + k, required=True)
