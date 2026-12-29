@@ -5,8 +5,10 @@
   pool.py --run <run folder> --magics GBPUSD:T0r1:123,456 ... --is-to 2022.01.01 --out pool.json
 
 --pick takes the K best records of collections/<SYMBOL>-<tag>-after.collection.json that meet the rules on the
-training window (rules.py: PF >= --min-pf 1.5, return/drawdown >= --min-rdd 2, Entry Hours 02:00-21:59), ranked by
+training window (rules.py: PF >= --min-pf 1.5, return/drawdown >= --min-rdd 2, Entry Hours 02:00-21:59,
+no known mismatch with MetaTrader: --market-exception lets crosses in, --match-exception everything), ranked by
 profit over drawdown on the TRAINING window (the export made right after the generator run), so the choice never sees the unseen years.
+A strategy never compared with MetaTrader enters with the reason in its "unverified" field.
 For each strategy it opens the Data Horizon (the whole history), reads the builder's own deals
 (builder_deals.py), and writes the closed result per day. The Data Horizon goes back to the training window at the end.
 Changes the Editor's strategy and market and the Data Horizon; deletes nothing. About a minute per strategy.
@@ -24,38 +26,53 @@ def best(recs, k):
         return (b.get('netBalance', b.get('profit', 0)) - b.get('initialAccount', 0) if 'profit' not in b else b['profit']) / dd if dd > 0 else -1e9
     return sorted(recs, key=score, reverse=True)[:k]
 
+def fails(r, a):
+    """Why a record may not enter (the rules on the training window, rules.py); --magics names records by hand, checked the same way."""
+    b = r.get('backtestStats') or {}; why = []
+    if (b.get('profitFactor') or 0) < a.min_pf: why.append(f"PF {b.get('profitFactor') or 0:.2f}")
+    if a.min_rdd and (b.get('returnToDrawdown') or 0) < a.min_rdd: why.append(f"return/drawdown {b.get('returnToDrawdown') or 0:.2f}")
+    if not a.entry_hours_exception and not rules.entry_block_ok(r.get('strategy')): why.append('can enter 22:00-02:00')
+    if not a.match_exception:
+        why += [f'does not match MetaTrader ({k})' for k, _ in rules.item_match_issues(r.get('strategy'), (r.get('dataId') or {}).get('symbol') or '')
+                if not (k == 'cross' and a.market_exception)]
+    return why
+
+def mark(r):
+    """'' or what the reader must know: a known mismatch let in by an exception, or what was never compared with MetaTrader."""
+    sym, per = (r.get('dataId') or {}).get('symbol') or '', (r.get('dataId') or {}).get('period')
+    return '; '.join([f'known mismatch, kept by exception ({k})' for k, _ in rules.item_match_issues(r.get('strategy'), sym)] + list(filter(None, [rules.item_unverified(r.get('strategy'), per)])))
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--run', required=True); ap.add_argument('--pick', action='append', default=[]); ap.add_argument('--magics', action='append', default=[])
     ap.add_argument('--is-to', required=True); ap.add_argument('--out', required=True)
     ap.add_argument('--min-pf', type=float, default=rules.PF_FLOOR); ap.add_argument('--min-rdd', type=float, default=rules.RDD_DEFAULT)
-    ap.add_argument('--entry-hours-exception', help='why records without the 22:00-02:00 entry block may enter'); a = ap.parse_args()
-    def fails(r):   # the rules on the training window (rules.py); --magics names records by hand and is checked the same way
-        b = r.get('backtestStats') or {}; why = []
-        if (b.get('profitFactor') or 0) < a.min_pf: why.append(f"PF {b.get('profitFactor', 0):.2f}")
-        if a.min_rdd and (b.get('returnToDrawdown') or 0) < a.min_rdd: why.append(f"return/drawdown {b.get('returnToDrawdown', 0):.2f}")
-        if not a.entry_hours_exception and not rules.entry_block_ok(r.get('strategy')): why.append('can enter 22:00-02:00')
-        return why
-    skipped = []
+    ap.add_argument('--entry-hours-exception', help='why records without the 22:00-02:00 entry block may enter')
+    ap.add_argument('--market-exception', help='why crosses may enter (their other checks stay on)')
+    ap.add_argument('--match-exception', help='why records that cannot match MetaTrader (rules.item_match_issues) may enter'); a = ap.parse_args()
+    skipped = []; unver = []
     run = os.path.abspath(a.run); env = {**os.environ, 'PV2_RUN': run}; todo = []
     for p in a.pick:
         sym, tag, k = p.split(':'); coll = os.path.join(run, 'collections', f'{sym}-{tag}-after.collection.json')
         d = json.load(open(coll)); recs = d.get('records') or d
         seen = set(); uniq = []                               # a collection holds near-copies: one per (profit, trades)
         for r in best(recs, len(recs)):
-            w = fails(r)
+            w = fails(r, a)
             if w: skipped.append(f"{sym} {r['magicNumber']}: {', '.join(w)}"); continue
             key = (round(r['backtestStats'].get('profit', 0)), r['backtestStats'].get('countOfTrades'))
             if key not in seen: seen.add(key); uniq.append(r)
         todo += [(sym, tag, coll, r['magicNumber']) for r in uniq[:int(k)]]
+        unver += [(r['magicNumber'], mark(r)) for r in uniq[:int(k)]]
     for p in a.magics:
         sym, tag, ms = p.split(':'); coll = os.path.join(run, 'collections', f'{sym}-{tag}-after.collection.json')
         d = json.load(open(coll)); byid = {int(r['magicNumber']): r for r in (d.get('records') or d)}
         for m in ms.split(','):
-            w = fails(byid[int(m)]) if int(m) in byid else ['not in the collection']
+            w = fails(byid[int(m)], a) if int(m) in byid else ['not in the collection']
             if w: skipped.append(f'{sym} {m}: ' + ', '.join(w))
-            else: todo.append((sym, tag, coll, int(m)))
+            else: todo.append((sym, tag, coll, int(m))); unver.append((m, mark(byid[int(m)])))
     if skipped: print(f'{len(skipped)} records left out by the rules:', '; '.join(skipped[:20]), flush=True)
+    for m, w in unver:
+        if w: print(f'UNVERIFIED {m}: {w}: compare with MetaTrader before using the pool', flush=True)
     out = os.path.join(run, 'pool'); S = []; failed = []
     r = subprocess.run(['python3', '-I', os.path.join(HERE, 'pv2.py'), 'horizon', 'open'], env=env, capture_output=True, text=True)
     print('horizon open:', (r.stdout + r.stderr).strip().splitlines()[-1:] or r.returncode, flush=True)
@@ -75,6 +92,7 @@ def main():
             S.append({'id': str(magic), 'name': f'{sym} {per} {magic} ({tag})', 'symbol': sym, 'tf': per, 'daily': daily, 'model': 'builder',
                       'base': {'kind': 'lots', 'lots': lots, 'step': 0.01, 'min': 0.01}, 'is_to': a.is_to,
                       'window': [(d.get('market_info') or {}).get('Data start'), (d.get('market_info') or {}).get('Data end')],
+                      'unverified': dict((str(m), w) for m, w in unver).get(str(magic), ''),       # '' or what was never compared with MetaTrader
                       'source': {'run': run, 'collection': os.path.basename(coll), 'magic': magic, 'server': d['market'].get('server')}})
     finally:
         r = subprocess.run(['python3', '-I', os.path.join(HERE, 'pv2.py'), 'horizon', 'train'], env=env, capture_output=True, text=True)

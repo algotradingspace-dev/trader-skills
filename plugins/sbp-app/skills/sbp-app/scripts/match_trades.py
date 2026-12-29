@@ -48,6 +48,10 @@ def main():
     rep['mt5_only']['closed_in_entry_bar'] = sum(1 for t in m_only if t['open_time'][:13] == t['close_time'][:13])
     rep['matched']['mt5_closed_in_entry_bar'] = sum(1 for _, c in matched if c['open_time'][:13] == c['close_time'][:13])
     rep['matched']['builder_closed_in_entry_bar'] = sum(1 for a, _ in matched if a['open_bar'] == a['close_bar'])
+    # targets the builder booked in the entry bar, and how many of those trades MetaTrader lost: the pullback bug (rules.py, PULLBACK_TARGET_BUG)
+    sb = [(a, c) for a, c in matched if a['exit'] == 'tp' and a['open_bar'] == a['close_bar']]
+    rep['matched']['builder_target_in_entry_bar'] = len(sb)
+    rep['matched']['of_those_mt5_lost'] = sum(1 for _, c in sb if c['net'] <= 0)
     rep['builder_all_closed_in_entry_bar'] = sum(1 for a in bt if a['open_bar'] == a['close_bar'])
     rep['builder_entries_in_bar_of_previous_exit'] = sum(1 for i, a in enumerate(bt) if i and bt[i - 1]['close_bar'] == a['open_bar'])
     rep['mt5_entries_in_bar_of_previous_exit'] = sum(1 for i, a in enumerate(mt) if i and mt[i - 1]['close_time'][:13] == a['open_time'][:13])

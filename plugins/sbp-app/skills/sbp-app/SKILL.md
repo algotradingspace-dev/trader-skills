@@ -96,8 +96,12 @@ Do NOT use for:
    profit at one fixed rate for the whole history, so its money figures do not match. `pv2.py gen` refuses a cross
    without `market_match_exception`; `goal.py` leaves crosses out of a goal's markets and logs each one.
 12. **Only features that match.** Stops and targets in pips or ATR and break-even in pips are fine; a trailing stop
-   only with Bar Open entries; ATR break-even is refused; anything not compared yet needs a fidelity check first
-   (3-5 strategies, trade by trade). Keep Max Spread protection on, with its cap above the market's Minimum spread.
+   only with Bar Open entries; ATR break-even and grid averaging down are refused; anything not compared yet needs a
+   fidelity check first (3-5 strategies, trade by trade).
+   Keep Max Spread protection on, with its cap above the market's Minimum spread.
+   **No target on an entry that can fill on a pullback** (Keltner, Bollinger, moving average, fractal, any lower band):
+   the builder books targets touched *before* the entry, so losers show up as winners. Enter at the bar open or, on H1,
+   at the Donchian upper band or higher round number; other level entries need the check first (section 2a).
    `rules.template_gate` refuses the rest (`feature_match_exception`, or `fidelity` naming the check's result).
    Level entries and "Exit at Friday close" match less well than bar-open entries (the builder exits at the close of
    the bar holding the exit time, the expert advisor at its open): check them in MetaTrader before trusting a figure.
@@ -213,7 +217,8 @@ fixed stop and target track it closely. So: generate for a few minutes, export 3
 the **same training window** with the model from `references/metatrader-backtest.md`, with costs set equal first
 (rule 13), and compare **trade by trade** (`scripts/builder_deals.py` + `scripts/fidelity_compare.py`;
 `scripts/fidelity_variant.py` makes a variant with one feature changed): the share of trades both have (same side, same
-entry bar), the same exit bar, and the pips summed over the matched trades, builder / MetaTrader. Go when the matched
+entry bar), the same exit bar, and the pips summed over the matched trades, builder / MetaTrader. `builder_deals.py` warns when
+10 % or more of the trades closed at their target in the entry bar: do this check before generating more of those. Go when the matched
 pips are within 1–2 % and the unmatched trades are few; under 95 %, find what causes it (a feature, an exit rule, a
 spread filter) and leave it out of the template, or stop. Net profit alone hides offsetting errors, and records picked
 for their builder profit carry the builder's luck; matched trades compare like with like.
@@ -368,6 +373,7 @@ pages, handles and state keys in `references/mcp-operation.md`.
 - **Generating on a cross** (EURJPY, an index quoted in EUR on a USD account): its money figures do not match.
 - **Builder costs left at the server's original values.** A demo data server often charges no commission while
   your tester does; measure and set them before the first generation.
+- **A target on a pullback entry** (rule 12). The sign: many targets hit in the entry bar, or profit on every pair at once.
 - **A trailing stop with a level entry**, or a Max Spread cap at or under the market's Minimum spread (it blocks
   every bar).
 - **A commission in % of notional**: the builder rounds the percentage to two decimals (0.0025 % becomes 0); set

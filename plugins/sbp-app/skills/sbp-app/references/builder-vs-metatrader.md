@@ -27,6 +27,9 @@ still match; net profit, drawdown and position sizing do not, and the error move
 | Break-even in pips | allowed | moves at a fixed distance; matches when the stop is checked per bar |
 | Trailing stop | only with Bar Open entries (refused with level entries) | the builder moves it once per bar at the bar open; with an entry inside the bar the two drift apart |
 | ATR break-even | refused (`rules.REFUSED_FEATURES`) | its trigger is computed differently in the EA |
+| Grid averaging down | refused (`rules.REFUSED_FEATURES`) | the two open different grid positions and close the basket differently: 41 % of positions matched, opposite sign of the result |
+| Take profit (pips or ATR) or a price-level exit, with an entry that can fill on a pullback | refused | the builder books targets touched before the entry, section 2a |
+| Level entries other than Donchian upper band and higher round number, any level entry off H1, a price-level exit behind a level entry | only after a fidelity check | `rules.CHECKED_LEVEL_ENTRIES`, `rules.LEVEL_ENTRY_PERIODS`; on M15 and M5 0-27 % of the trades matched |
 | Max Spread protection | keep it, with the cap above the server's Minimum spread | an EA without it has no spread check at all; a cap under the builder's Minimum spread blocks every bar |
 | Anything not compared yet | only after a fidelity check (section 4) | `rules.UNVERIFIED_FEATURES` |
 
@@ -36,6 +39,40 @@ still match; net profit, drawdown and position sizing do not, and the error move
   (or `PV2_FIDELITY`) naming the check that showed an unverified feature matches.
 - `rules.mt5_model(strategy)` picks the tester model: Open prices for bar-open entries with fixed stops; every tick
   based on real ticks for level entries, trailing stops and break-even.
+
+## 2a. Level entries: a target hit before the entry
+
+When a bar opens beyond the entry level and pulls back to it, the builder checks the target against the whole bar's high
+and low, the part before the entry included. It then closes the trade as a winner in its entry bar.
+
+Example, long: the bar opens at 1.2695, the entry level is 1.2682, the target 1.2694. The price falls to the level and
+goes on to the stop. MetaTrader books the loss; the builder books the target, because the bar's high was above it.
+
+Measured on one Keltner strategy (GBPUSD H1, one year, target 1 ATR, real ticks): 126 trades with profit factor 1.67 in
+the builder, 125 trades with 0.85 in MetaTrader, 123 of them the same trades. Of the 74 same-bar targets among those, 43 had
+been touched only before the entry (17 of these lost in MetaTrader, 26 won later). Multi Market does not catch it: the error is the same on every pair.
+
+`rules.py` sorts entry points by where the price can come from (long side; shorts mirror it):
+
+| Side | Entry points | With a target |
+|---|---|---|
+| Bar | Bar Open | allowed |
+| Breakout: the level is always beyond the bar open | Donchian upper band | allowed, compared on H1 |
+| The same | Higher round number (shift not negative) | allowed by construction; compared on H1 without a target only |
+| Breakout, never compared | Previous High/Low upper band, Price Move upper band from the bar open | fidelity check first |
+| Pullback possible | Keltner, Bollinger, Envelopes, other bands, moving average, previous open/close, fractal; every lower band and lower round number; an entry point drawn from a pool; anything unknown | refused; without a target: fidelity check first |
+
+- `"fidelity"` does not lift the refusal, since the error is known. `"feature_match_exception": "<why>"` does.
+- `scripts/builder_deals.py` prints a warning when 10 % or more of the trades closed at the target in the entry bar
+  (`rules.same_bar_warning`; Keltner 60 %). It is a prompt to compare: a Donchian strategy with a trailing stop had 11 %, Bar Open ones up to 13 %. What decides
+  is `of_those_mt5_lost` in `scripts/match_trades.py`: 18 of 74 for Keltner, 0 of 33 for that Donchian one.
+- Stored strategies: `rules.screen_items` and `scripts/pool.py` leave out what is refused and only log `UNVERIFIED` for an
+  entry never compared (level entries off H1 included), so that the comparison itself can run; the pool file and the goal
+  report carry the mark. `pool.py --match-exception "<why>"` lets all of it in.
+- Break-even on a pullback entry has the same exposure in principle (a trigger touched before the entry); not measured.
+- When a builder version fixes it: repeat the comparison on a Keltner strategy, add `keltnerChannel` to
+  `rules.CHECKED_PULLBACK_ENTRIES` and set `rules.PULLBACK_TARGET_BUG = False`; other pullback entries then need their own check.
+- `scripts/test_level_entries.py` holds the cases (`python3 -I`, no builder needed).
 
 ## 3. Costs: the builder's Symbol Settings must charge what your tester charges
 

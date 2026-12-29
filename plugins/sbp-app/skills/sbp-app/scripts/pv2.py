@@ -217,7 +217,7 @@ def gen(s, variant, sym, minutes):
     rc = json.load(open(own)) if os.path.exists(own) else json.load(open(os.path.join(SKILL, '..', 'assets', 'conservative.config.json')))
     if os.environ.get('PV2_FIDELITY'): rc['fidelity'] = os.environ['PV2_FIDELITY']
     if os.environ.get('PV2_FEATURE_EXCEPTION'): rc['feature_match_exception'] = os.environ['PV2_FEATURE_EXCEPTION']
-    rules.template_gate(doc, rc)
+    rules.template_gate(doc, rc, period=PER)
     # Costs: the market's Symbol Settings must charge what the MetaTrader tester charges (rules.cost_issues against
     # assets/tester-costs.json; set them with symbol_costs.py), and a Max Spread cap must be above its Minimum spread.
     import preflight

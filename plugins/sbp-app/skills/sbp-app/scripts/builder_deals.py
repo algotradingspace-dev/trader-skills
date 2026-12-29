@@ -1,10 +1,12 @@
 """The builder's own backtest of one strategy, trade by trade: load it into the Strategy Editor on its market, save the
 statistics and every deal from Strategy Backtest History (data.domain.deals, paged) into <out_dir>/<magic>-builder.json.
+Warns when many trades closed at their target in the entry bar (rules.same_bar_warning).
 The Data Horizon in force decides the window: check `window` in the output. Changes the Editor's strategy and market.
   python3 -I builder_deals.py <collection.json> <magic> <out_dir> [server=<other server>] [symbol=<other symbol>] [tag=<file suffix>]
 """
 import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rules
 from sbp import Sbp
 PER = {1: 'M1', 5: 'M5', 15: 'M15', 30: 'M30', 60: 'H1', 240: 'H4', 1440: 'D1'}
 
@@ -52,6 +54,8 @@ def main():
         if (dom.get('market') or {}).get('server') != m['server']: raise SystemExit(f"history shows {dom.get('market')}, wanted {m}")
     os.makedirs(out, exist_ok=True); p = os.path.join(out, f'{magic}-{tag}.json'); json.dump(res, open(p, 'w'), indent=1)
     print('saved', p, '| deals', len(deals), '| applied magic', res['applied_magic'])
+    w = rules.same_bar_warning(deals)
+    if w: print(w, flush=True)
 
 
 if __name__ == '__main__':
