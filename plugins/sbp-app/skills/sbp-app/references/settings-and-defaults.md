@@ -46,8 +46,8 @@ the collection fills with one idea. Check what it pins before you start (read th
 the built-in Conservative template: entry and exit both at the bar open with no exit rule means one-bar trades, and
 a "pause after exit" is on.
 
-Features the builder and MetaTrader do not compute alike stay out of the template unless a fidelity check on your own
-data shows they match (`builder-vs-metatrader.md`): in the bundled `assets/conservative.config.json` the stop loss is
+Features the builder and MetaTrader do not compute alike stay out of the template; `rules.py` holds the verdicts
+(`builder-vs-metatrader.md`): in the bundled `assets/conservative.config.json` the stop loss is
 fixed (`isTrailing` false), ATR break-even is not offered, and Max Spread protection is on at twice the symbol's
 spread with a floor. `pv2.py gen` runs `rules.template_gate` on the composed document and refuses what does not match.
 

@@ -20,6 +20,18 @@
   their control tree is compared (`TOE_ALLOW_VERSION=1`).
 
 ### Changed
+- **sbp-app 0.5.0: a verdict for every entry point, nothing left to compare yourself.** All 14 entry points of the builder were
+  compared with MetaTrader on real ticks (297 tests, three pairs, H1, part of them on M30, M15 and M5). `rules.LEVEL_ENTRIES` holds the result:
+  bar-open entries match with any exit; breakouts (Donchian upper band, up fractal, upper bands of Bollinger, Envelopes and STARC) need a stop of at least 3 ATR in a
+  template; entries the price comes back to, the previous low and the previous open go without a profit target (Donchian lower and Keltner upper band: at least
+  3 ATR); Price Move is refused, the higher round number in templates; price-level entries run on H1, M30 and M15. Break-even in pips and exits at an indicator level are fine.
+- **Fixed in sbp-app 0.5.0:** `match_trades.py` and `fidelity_compare.py` paired trades by the minute under H1, so a MetaTrader
+  fill inside the bar never met the builder's bar. The statement in 0.4.1 that 0-27 % of price-level entries match on
+  M15 and M5 came from that and is withdrawn. Trades are now paired by bar on every period.
+- **Fixed in sbp-app 0.5.0:** a builder page can stop calculating and go on reporting "running" for hours. `pv2.py` now
+  treats five minutes without progress as a hang, reloads the page and never exports a recalculation that did not finish
+  (one retry); such a file used to hold the old window's figures. What a hung generation had accepted is saved and may be emptied by the next round, and one
+  market that hangs no longer leaves the others on an unseen year's window.
 - **sbp-app 0.4.1: no target on an entry that can fill on a pullback.** When a bar opens beyond the entry level and comes
   back to it, the builder books a target the bar touched before the entry (Keltner entry, 1 ATR target: profit factor
   1.67 in the builder, 0.85 in MetaTrader on the same trades). `pv2.py gen` refuses such templates and `pool.py`

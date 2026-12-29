@@ -21,8 +21,8 @@ through SBP's own **Sai MCP server**, in a browser tab of your own.
 - **Scripts** (Python 3.9+, standard library only): `sbp.py` (paced, locked client for scripted work),
   `preflight.py`, `export_collection.py`, `year_table.py` (family verdict from collection exports),
   `tab_mem_guard.py` (clicks the generator's Stop before the browser tab runs out of memory).
-- **Only what MetaTrader reproduces** (0.4.1): `rules.py` refuses crosses and non-account-currency markets, features
-  that do not match, targets on entries that can fill on a pullback (the builder books them too early), a Max Spread cap under the Minimum spread and builder costs that differ from the tester's;
+- **Only what MetaTrader reproduces** (0.5.0): `rules.py` refuses crosses and non-account-currency markets, features
+  that do not match, the entry points, targets, stops and periods that failed 297 trade-by-trade tests, a Max Spread cap under the Minimum spread and builder costs that differ from the tester's;
   `mql5/CostProbe.mq5` + `cost_probe_read.py` measure what your tester charges, `symbol_costs.py` sets the builder to it.
   Set `SBP_ACCOUNT_CCY` (default USD); the measurements go in `assets/tester-costs.json` (ships empty) or the file
   `SBP_TESTER_COSTS` names (`references/builder-vs-metatrader.md`).

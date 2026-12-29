@@ -141,29 +141,36 @@ TRAILING_LEVEL_ENTRY = 'trailing stop with a level entry (did not match MetaTrad
 UNVERIFIED_FEATURES = {}   # add a feature here until a fidelity check has compared it on your data
 
 
-# Level entries and targets. Builder bug: when a bar opens beyond the entry level and pulls back to it, the builder checks the
-# target against the whole bar, the part before the entry included, and closes the trade at a target the price had touched
-# before the entry; MetaTrader goes on with the trade and often loses it. Measured on a Keltner channel entry with a
-# 1 ATR target, GBPUSD H1, one year, real ticks: builder 126 trades, profit factor 1.67; MetaTrader 125 trades, 0.85. Of the
-# 74 same-bar targets that have a MetaTrader twin, 43 had been touched only before the entry (17 of those lost, 26 won later).
-# So what matters is whether the price can come to the level from beyond it:
-#   bar       the entry is at the bar open: nothing happens before it
-#   breakout  the level lies beyond the bar open by construction (previous extremes, the round number or a distance away
-#             from the open), so the price passes the entry before the target
-#   pullback  the bar can open on either side of the level (bands around an average, an average, an old fractal), or always
-#             opens beyond it (long at a lower band): the target may lie in the part of the bar before the entry
-# Unknown entries count as pullback. When a builder version fixes it: compare such a strategy with MetaTrader, put its entry
-# point into CHECKED_PULLBACK_ENTRIES and set PULLBACK_TARGET_BUG = False; entries not in the list then still need a check.
-PULLBACK_TARGET_BUG = True
+# Level entries, compared with MetaTrader trade by trade (29 Dec 2026): 297 tests of hand-built strategies on EURUSD, GBPUSD and
+# USDJPY, one year, real ticks, all 14 entry points of the builder. The builder does not know the order of prices inside a bar, so it errs two ways:
+#   too kind    when the price comes back to a level (bands around an average, any lower band, the lower round number), a target the bar
+#               touched before the entry is booked as a win: up to +6 pips a trade with a 1 ATR target, 4-54 invented wins a market and year.
+#               What looks profitable then loses in MetaTrader. Refused.
+#   too strict  on a breakout with a close stop, a dip before the entry is booked as a stop-out: up to -5 pips a trade with a
+#               1.5 ATR stop. What passes is real, but good ideas are thrown away. Templates need a stop of at least 3 ATR.
+# LEVEL_ENTRIES: (entry point, side) -> (target, stop). target: 'any', 'no', or the smallest ATR multiple that matched; stop: 'any', 'wide', or 'blind' (too strict
+# with a wide stop too: useless to generate with, harmless in a stored strategy). 'no match' refuses the entry altogether. Shorts mirror longs.
+PULLBACK_TARGET_BUG = True     # set to False when a builder version fixes both, after repeating the comparison (references/builder-vs-metatrader.md, 2a)
+WIDE_STOP_ATR = 3.0
 BAR_POINTS = ('barOpen', 'barClose')
-BREAKOUT_LEVELS = {'donchianChannel': 'upper band', 'previousHighLow': 'upper band', 'priceMove': 'upper band',
-                   'roundNumber': 'higher round number'}    # entry point id -> the logic that makes it a breakout
-CHECKED_LEVEL_ENTRIES = ('donchianChannel', 'roundNumber')  # breakout entries compared with MetaTrader trade by trade on H1: match
-#   (Donchian with and without a target; round number without one, with a target it is safe by construction only)
-CHECKED_PULLBACK_ENTRIES = ()                               # pullback entries compared since the builder's fix
-TARGET_FEATURES = {'takeProfit': 'a take profit', 'atrTakeProfit': 'an ATR take profit'}
-SAME_BAR_TARGET_WARN = 0.10   # share of trades closed at the target in their entry bar: a prompt to compare, not a verdict. A Donchian
-#   strategy (with a trailing stop) had 11 % and MetaTrader lost none of the ones it also traded, Bar Open ones have up to 13 %; the Keltner one had 60 % and lost 18 of 74
+LEVEL_ENTRIES = {
+    ('donchianChannel', 'upper'): ('any', 'wide'), ('donchianChannel', 'lower'): (3.0, 'any'),
+    ('bollingerBands', 'upper'): ('no', 'wide'), ('bollingerBands', 'lower'): ('no', 'any'),
+    ('keltnerChannel', 'upper'): (3.0, 'any'), ('keltnerChannel', 'lower'): ('no', 'any'),
+    ('envelopes', 'upper'): ('no', 'wide'), ('envelopes', 'lower'): ('no', 'any'),
+    ('starcBands', 'upper'): ('no', 'wide'), ('starcBands', 'lower'): ('no', 'any'),
+    ('fixedBands', 'upper'): ('no', 'any'), ('fixedBands', 'lower'): ('no', 'any'),
+    ('fractal', 'upper'): ('any', 'wide'), ('fractal', 'lower'): ('no', 'any'),
+    ('previousHighLow', 'upper'): ('any', 'any'), ('previousHighLow', 'lower'): ('no', 'any'),
+    ('previousClose', ''): ('any', 'any'), ('previousOpen', ''): ('no', 'any'), ('movingAverage', ''): ('no', 'any'),
+    ('roundNumber', 'upper'): ('any', 'blind'), ('roundNumber', 'lower'): ('no', 'any'),
+    ('priceMove', 'upper'): 'no match', ('priceMove', 'lower'): 'no match',
+}
+SIDES = (('upper', ('upper band', 'up fractal', 'higher round number')), ('lower', ('lower band', 'down fractal', 'lower round number')))
+ONE_LEVEL = ('movingAverage', 'previousClose', 'previousOpen')
+LEVEL_ENTRY_PERIODS = ('H1', 'M30', 'M15')      # M5: as little as 80 % of the trades paired, exits differ; other periods were never compared
+USE_INSTEAD = 'Enter at the bar open, or at the Donchian upper band or up fractal with a stop of at least 3 ATR'
+SAME_BAR_TARGET_WARN = 0.10   # share of trades closed at the target in their entry bar: a prompt to look, not a verdict
 
 
 def _number(v):
@@ -176,18 +183,18 @@ def _least(policy, value=None):
     if isinstance(policy, dict):
         k = policy.get('kind')
         value = policy.get('min') if k == 'range' else policy.get('value') if k == 'fixed' else \
-            min(policy['values']) if k == 'choice' and policy.get('values') and all(isinstance(v, (int, float)) for v in policy['values']) else None
+            min(policy['values']) if k == 'choice' and policy.get('values') and all(_number(v) is not None for v in policy['values']) else None
     return _number(value)
 
 
 def _entry_side(pid, logic, fields):
-    """'bar', 'breakout' or 'pullback' for one entry point: its id, its logic text (None = any) and its fields' lowest values."""
+    """'bar', 'upper', 'lower', '' (one level for both directions) or None (not known) for one entry point."""
     if pid in BAR_POINTS: return 'bar'
-    want = BREAKOUT_LEVELS.get(pid)
-    if not want or want not in str(logic or '').lower(): return 'pullback'
-    if any('shift' in str(k).lower() and (_number(v) is None or v < 0) for k, v in fields.items()): return 'pullback'   # a negative shift pulls the level inside
-    if pid == 'priceMove' and str(fields.get('applyTo')).lower() != 'open': return 'pullback'
-    return 'breakout'
+    if pid in ONE_LEVEL: return ''
+    side = next((s for s, words in SIDES if any(w in str(logic or '').lower() for w in words)), None)
+    # a negative (or unknown) shift pulls a breakout level inside the price: it is not the entry that was compared
+    if side and any('shift' in str(k).lower() and (_number(v) is None or v < 0) for k, v in fields.items()): return None
+    return side
 
 
 def _config_points(config, slot):
@@ -197,11 +204,7 @@ def _config_points(config, slot):
         pol = s.get('policies') or {}; lp = pol.get('logic') or {}; k = lp.get('kind', 'fixed')
         logics = [lp.get('value') or pre.get('logicRule')] if k == 'fixed' else (lp.get('values') or [None])
         vals, fp = pre.get('values') or {}, pol.get('fields') or {}
-        fields = {n: _least(fp.get(n), vals.get(n)) for n in {*vals, *fp}}
-        if 'applyTo' in fields:   # a name, not a number: known only when it is fixed
-            q = fp.get('applyTo') if 'applyTo' in fp else {'kind': 'fixed', 'value': vals.get('applyTo')}
-            fields['applyTo'] = q.get('value') if isinstance(q, dict) and q.get('kind') == 'fixed' else None
-        return [(pre['id'], x, fields) for x in logics]
+        return [(pre['id'], x, {n: _least(fp.get(n), vals.get(n)) for n in {*vals, *fp}}) for x in logics]
     pool = ((d.get('indicators') or {}).get('pools') or {}).get(slot) or {}
     ids = pool.get('ids') if pool.get('mode') == 'only' else None
     return [(i, None, {}) for i in ids] if ids else [('any indicator', None, {})]
@@ -213,30 +216,36 @@ def _strategy_point(strategy, slot):
     return [(e.get('id') or 'unknown', e.get('logicRule'), fields)]
 
 
-def _level_entry_issues(entries, exits, features):
-    """(refused, unverified) for the possible entry points, exit points and features of a config or a strategy."""
-    sides = [(pid, _entry_side(pid, logic, f)) for pid, logic, f in entries]
-    pull = sorted({pid for pid, x in sides if x == 'pullback'}); refused, unver = [], []
-    targets = [w for k, w in TARGET_FEATURES.items() if k in features]
-    level_exit = any(pid not in BAR_POINTS and pid != 'noIndicatorExit' for pid, _, _ in exits)
-    if level_exit: targets.append('a price-level exit point')
-    if not (targets and PULLBACK_TARGET_BUG): pull = [p for p in pull if p not in CHECKED_PULLBACK_ENTRIES]
-    if pull and targets and PULLBACK_TARGET_BUG:
-        refused.append(('pullbackTarget', f"{' and '.join(targets)} with an entry that can fill on a pullback ({', '.join(pull)}): the builder "
-                        'books targets the bar touched before the entry (Keltner entry, 1 ATR target: builder profit factor 1.67, MetaTrader '
-                        '0.85 on the same trades). Enter at the bar open or at a breakout level (Donchian upper band, higher round number)'))
-    elif pull:
-        unver.append(('levelEntry', f"an entry that can fill on a pullback ({', '.join(pull)})" + (', break-even included' if 'breakEven' in features else '')))
-    new = sorted({pid for pid, x in sides if x == 'breakout' and pid not in CHECKED_LEVEL_ENTRIES})
-    if level_exit and not refused and any(x != 'bar' for _, x in sides):
-        unver.append(('levelExit', 'a price-level exit point behind a level entry'))
-    if new: unver.append(('levelEntry', f"a level entry at {', '.join(new)} (checked so far: {', '.join(CHECKED_LEVEL_ENTRIES)})"))
-    return refused, unver
+def _level_entry_issues(entries, features, template):
+    """[(what, why)] refused among the possible entry points of a config or a strategy. features: {id: {field: lowest value}}."""
+    out, near = [], {}
+    targets = {k: _number((features[k] or {}).get('multiplier')) if k == 'atrTakeProfit' else None for k in ('takeProfit', 'atrTakeProfit') if k in features}
+    # the closest stop it can have, in ATR: None = not known (a stop in pips), inf = no stop at all
+    stop = None if 'stopLoss' in features else _number((features['atrStopLoss'] or {}).get('multiplier')) if 'atrStopLoss' in features else float('inf')
+    for pid, logic, fields in entries:
+        side = _entry_side(pid, logic, fields)
+        if side == 'bar': continue
+        v = LEVEL_ENTRIES.get((pid, side)) if side is not None else None; name = f'{pid} {side}'.strip() if side else pid
+        if v == 'no match': out.append(('levelEntry', f'an entry at {name}: the builder fills other trades or closes them differently, with any stop. {USE_INSTEAD}')); continue
+        if v is None:
+            out.append(('levelEntry', f'an entry that was never compared with MetaTrader ({pid}: {logic or "logic left open"}, or a shift that may be negative). {USE_INSTEAD}')); continue
+        if not PULLBACK_TARGET_BUG: continue
+        target, width = v
+        if targets and target != 'any' and (target == 'no' or any(m is None or m < target for m in targets.values())): near[name] = target
+        if template and width == 'blind': out.append(('blindEntry', f'an entry at {name}: the builder books stop-outs MetaTrader does not have (-3 to -10 pips a trade, wide stops included) and throws good strategies away. {USE_INSTEAD}'))
+        if template and width == 'wide' and (stop is None or stop < WIDE_STOP_ATR):
+            out.append(('closeStop', f'an entry at {name} with a stop that can be closer than {WIDE_STOP_ATR:g} ATR: the builder books dips before the entry as stop-outs '
+                        f'(up to -5 pips a trade at 1.5 ATR) and throws good strategies away. Set the ATR stop\'s lowest multiplier to {WIDE_STOP_ATR:g}'))
+    if near:
+        ok = [f'{n}: at least {t:g} ATR' for n, t in near.items() if t != 'no']
+        out.append(('pullbackTarget', f"a profit target with an entry the price can come back to ({', '.join(sorted(near))}): the builder books targets the bar touched before the entry "
+                    "(4-54 invented wins a market and year, up to +6 pips a trade). Leave the target out and exit by time, stop, break-even or an indicator level" + (f" (or use a wide one, {'; '.join(ok)})" if ok else '')))
+    return out
 
 
 def same_bar_targets(deals):
     """(trades, trades closed at their target in the entry bar) from a builder_deals.py file's deals. A large share means the
-    result rests on what happened inside the entry bar: compare it with MetaTrader on real ticks before believing it."""
+    result rests on what happened inside the entry bar, which the builder guesses."""
     opened, n, hit = {}, 0, 0
     for x in deals:
         k = x.get('positionId')
@@ -248,11 +257,14 @@ def same_bar_targets(deals):
     return n, hit
 
 
-def same_bar_warning(deals):
+def same_bar_warning(deals, strategy=None):
+    """A note when many targets fell in the entry bar. '' for an entry point these rules allow with its target: that share was in
+    the comparison too and matched. strategy = the strategy document; without it the entry point is not known."""
+    if strategy is not None and not any(k in ('pullbackTarget', 'levelEntry') for k, _ in strategy_match_issues(strategy)[0]): return ''
     n, hit = same_bar_targets(deals)
     if not n or hit / n < SAME_BAR_TARGET_WARN: return ''
     return (f'WARNING: {hit} of {n} trades ({hit / n:.0%}) closed at the target in their entry bar. The builder cannot see the order of prices '
-            'inside a bar: test this strategy in MetaTrader on real ticks before generating more like it')
+            'inside a bar, and with an entry the rules refuse many of these are not real: do not rely on this result')
 
 
 def _bar_open_entry_only(config):
@@ -277,9 +289,8 @@ def template_match_issues(config):
             and not _bar_open_entry_only(config):
         refused.append(('trailingStop', TRAILING_LEVEL_ENTRY))
     unver = [(k, UNVERIFIED_FEATURES[k]) for k in ids if k in UNVERIFIED_FEATURES and ids[k].get('presence') != 'never']
-    r, u = _level_entry_issues(_config_points(config, 'entryPoint'), _config_points(config, 'exitPoint'),
-                               {k for k in ids if ids[k].get('presence') != 'never'})
-    return refused + r, unver + u
+    low = {k: {n: _least(p) for n, p in (f.get('fields') or {}).items()} for k, f in ids.items() if f.get('presence') != 'never'}
+    return refused + _level_entry_issues(_config_points(config, 'entryPoint'), low, True), unver
 
 
 def strategy_match_issues(strategy):
@@ -289,19 +300,23 @@ def strategy_match_issues(strategy):
     if (p.get('stopLoss') or {}).get('isTrailing') and ((strategy_doc(strategy) or {}).get('entryPoint') or {}).get('id') != 'barOpen':
         refused.append(('trailingStop', TRAILING_LEVEL_ENTRY))
     unver = [(k, UNVERIFIED_FEATURES[k]) for k in p if k in UNVERIFIED_FEATURES]
-    r, u = _level_entry_issues(_strategy_point(strategy, 'entryPoint'), _strategy_point(strategy, 'exitPoint'), set(p))
-    return refused + r, unver + u
+    return refused + _level_entry_issues(_strategy_point(strategy, 'entryPoint'), p, False), unver
 
 
-# Level entries were compared on H1. On M15 and M5 only 0-27 % of the trades matched (bar-open entries matched there), other
-# periods were not compared.
-LEVEL_ENTRY_PERIODS = ('H1',)
+PERIOD_NAMES = {1: 'M1', 5: 'M5', 15: 'M15', 30: 'M30', 60: 'H1', 240: 'H4', 1440: 'D1'}
 
 
-def level_period_issue(config, period):
-    """'' or why this period needs a fidelity check: the template can enter at a price level on a period never seen to match."""
-    if not period or str(period).upper() in LEVEL_ENTRY_PERIODS or all(p in BAR_POINTS for p, _, _ in _config_points(config, 'entryPoint')): return ''
-    return f'a level entry on {period} (compared on {", ".join(LEVEL_ENTRY_PERIODS)} only; on M15 and M5 0-27 % of the trades matched MetaTrader)'
+def period_name(p):
+    """'M15' for 15, '15', 'M15' or 'm15'."""
+    return PERIOD_NAMES.get(int(p) if str(p).isdigit() else p, str(p)).upper()
+
+
+def level_period_issue(points, period):
+    """'' or why these entry points do not belong on this period: a price-level entry off LEVEL_ENTRY_PERIODS."""
+    if not period or all(p in BAR_POINTS for p, _, _ in points): return ''
+    per = period_name(period)
+    if per in LEVEL_ENTRY_PERIODS: return ''
+    return f'a price-level entry on {per} (' + ('as little as 80 % of the trades paired with MetaTrader there' if per == 'M5' else 'never compared with MetaTrader') + f"): use {', '.join(LEVEL_ENTRY_PERIODS)}, or enter at the bar open"
 
 
 def template_gate(config, run_config=None, period=None):
@@ -310,16 +325,15 @@ def template_gate(config, run_config=None, period=None):
     run_config is the run's own config dict (the place those keys live); defaults to the config itself."""
     rc = run_config if run_config is not None else (strategy_doc(config) or {})
     refused, unver = template_match_issues(config)
-    w = level_period_issue(config, period)
-    if w: unver = unver + [('period', w)]
+    w = level_period_issue(_config_points(config, 'entryPoint'), period)
+    if w: refused = refused + [('period', w)]
     if rc.get('feature_match_exception'): return
     if refused:
         raise SystemExit('template uses ' + '; '.join(w for _, w in refused) + '. These do not match MetaTrader in today\'s '
                          'builder (generate only on what matches). Remove them, or set "feature_match_exception": "<why>" in the run config.')
     if unver and not rc.get('fidelity'):
-        raise SystemExit('template allows ' + '; '.join(w for _, w in unver) + '. Run a fidelity check first (3-5 strategies, '
-                         'builder vs MetaTrader on the same broker data and window) and set "fidelity": "<result file>" in the '
-                         'run config, or take the feature out.')
+        raise SystemExit('template allows ' + '; '.join(w for _, w in unver) + '. Never compared with MetaTrader, so its builder figures cannot be '
+                         'relied on: take the feature out, or set "fidelity": "<result file>" in the run config when a comparison exists.')
 
 
 def max_spread_floor(doc):
@@ -351,33 +365,22 @@ def max_spread_issue(doc, min_spread):
     return ''
 
 
-def item_match_issues(strategy, symbol, min_spread=None):
+def item_match_issues(strategy, symbol, min_spread=None, periods=()):
     """Everything known to keep one strategy on one market from matching MetaTrader: a list of (what, why). What was only
     never compared is not in it (item_unverified): refusing that would refuse the comparison itself."""
     out = []
     ok, why = market_matches_mt5(symbol)
     if not ok: out.append(('cross', why))
     out += strategy_match_issues(strategy)[0]
+    out += [('period', w) for w in dict.fromkeys(level_period_issue(_strategy_point(strategy, 'entryPoint'), p) for p in periods) if w]
     w = max_spread_issue(strategy, min_spread)
     if w: out.append(('maxSpread', w))
     return out
 
 
-
-PERIOD_NAMES = {1: 'M1', 5: 'M5', 15: 'M15', 30: 'M30', 60: 'H1', 240: 'H4', 1440: 'D1'}
-
-
-def stored_period_issue(strategy, period):
-    """'' or why a stored strategy's period (minutes, as in a record's dataId, or 'H1') was never seen to match MetaTrader."""
-    if not period: return ''
-    per = PERIOD_NAMES.get(period, str(period)).upper(); bar = _strategy_point(strategy, 'entryPoint')[0][0] in BAR_POINTS
-    if bar or per in LEVEL_ENTRY_PERIODS: return ''
-    return f'a level entry on {per} (compared on {", ".join(LEVEL_ENTRY_PERIODS)} only; on M15 and M5 0-27 % of the trades matched MetaTrader)'
-
-
-def item_unverified(strategy, *periods):
-    """'' or what in this strategy, on these periods, was never compared with MetaTrader: test it there before believing the builder."""
-    return '; '.join([w for _, w in strategy_match_issues(strategy)[1]] + list(dict.fromkeys(filter(None, (stored_period_issue(strategy, p) for p in periods)))))
+def item_unverified(strategy):
+    """'' or the features in this strategy that were never compared with MetaTrader (UNVERIFIED_FEATURES)."""
+    return '; '.join(w for _, w in strategy_match_issues(strategy)[1])
 
 
 def screen_items(items, exception=None, log=print):
@@ -385,13 +388,13 @@ def screen_items(items, exception=None, log=print):
     never silently dropped; exception = a written reason to keep them all (e.g. reproducing an old comparison)."""
     kept, refused = [], []
     for it in items:
-        iss = item_match_issues(it.get('strategy'), (it.get('market') or {}).get('symbol', ''))
+        m = it.get('market') or {}; iss = item_match_issues(it.get('strategy'), m.get('symbol', ''), periods=[m.get('period')])
         (refused if iss and not exception else kept).append(it)
         if iss:
             log(('KEPT (exception: %s) ' % exception if exception else 'REFUSED ') + f"{it.get('id')} {(it.get('market') or {}).get('symbol')}: "
                 + '; '.join(f'{k}: {w}' for k, w in iss)[:400])
-        u = item_unverified(it.get('strategy'), (it.get('market') or {}).get('period'))
-        if u: log(f"UNVERIFIED {it.get('id')}: {u}: compare with MetaTrader on real ticks before believing the builder")
+        u = item_unverified(it.get('strategy'))
+        if u: log(f"UNVERIFIED {it.get('id')}: {u}: its builder figures cannot be relied on")
     return kept, refused
 
 

@@ -236,7 +236,16 @@ def gen(s, variant, sym, minutes):
     horizon(s, 'train')   # a failed years step once left the window on 2024 and two markets were generated on it
     s.ui('ui_navigate', destination='generator')
     v = s.ui('ui_inspect', view='state')['data']['values']
-    if v.get('generator-running'): raise SystemExit('generator is running: not touching it')
+    for _ in range(60):   # after a short drop of the tab the previous market's run may still be going
+        if not v.get('generator-running'): break
+        time.sleep(15); v = (U(s, 'ui_inspect', view='state').get('data') or {}).get('values') or v   # a dropped answer keeps the last one
+    else:   # a dead run says "running" for ever; a live one is left alone
+        last, since, hung = None, time.time(), False
+        for _ in range(8):
+            d, last, since, hung = moved(s, 'generator-calculated', last, since, limit=60)
+            if hung or not d.get('running'): break
+        if d.get('running') and not hung: raise SystemExit('generator is still running after 15 minutes: not touching it')
+        if hung: unstick(s, f'the generator run before {sym}'); s.ui('ui_navigate', destination='generator'); v = s.ui('ui_inspect', view='state')['data']['values']
     for o, val in (('market-server', SERVER), ('market-symbol', sym), ('market-period', PER)):
         ok(s.ui('ui_set_option', option=o, value=val), o)
     for _ in range(30):
@@ -280,7 +289,7 @@ def gen(s, variant, sym, minutes):
             if k == 0: log('start waits: market data still loading')
             time.sleep(5); continue
         break
-    ok(r, 'start'); t0 = time.time(); off = 0; time.sleep(8)
+    ok(r, 'start'); t0 = time.time(); off = 0; calc, still = None, time.time(); time.sleep(8)
     while time.time() - t0 < (minutes + 15) * 60:
         try: r = s.ui('ui_get_operation_status', wait_seconds=15); d = r.get('data', {})
         except Exception as e: log('status err', repr(e)[:200]); time.sleep(10); continue
@@ -292,6 +301,11 @@ def gen(s, variant, sym, minutes):
             continue
         off = 0
         if d and not d.get('running') and time.time() - t0 > 30: break
+        now = (d.get('progress') or {}).get('generator-calculated')
+        if now is None or now != calc: calc, still = now, time.time()   # no progress figure at all is not a sign of a hang
+        elif time.time() - still > 300:
+            unstick(s, f'generator {sym} at {calc} candidates'); keep_hung(s, sym, variant, before)
+            raise SystemExit(f'generator {sym} hung at {calc} candidates: page reloaded, this run does not count')
     r = s.ui('ui_inspect', view='state')
     if 'data' not in r: raise SystemExit('state read after generation failed: ' + json.dumps(r)[:200])
     st = r['data']
@@ -334,15 +348,52 @@ def coll(s, cap, similar, resolve, sort):
                                               'collection-detect-correlation', 'collection-correlation-threshold', 'collection-sort-by')})
 
 
-def recalc(s, sym, out):
+def moved(s, key, last, since, limit=300):
+    """(value, since) of a background job's progress value; since restarts when the value moved. Nothing for limit seconds = hung."""
+    d = (U(s, 'ui_get_operation_status', wait_seconds=15) or {}).get('data') or {}
+    now = (d.get('progress') or {}).get(key)
+    if not d.get('running') or now is None or now != last: return d, now, time.time(), False
+    return d, now, since, time.time() - since > limit
+
+
+def unstick(s, what):
+    """29 Dec 2026: a tab whose calculation workers died keeps answering "running" for hours (generator at 100 %, a recalculation at
+    25 of 51), and everything after it fails or, worse, exports old figures as new. Reload the page: only the dead run is lost."""
+    log('HUNG:', what, '- no progress; reloading the builder page')
+    s.ui('ui_reload', force=True); time.sleep(30)
+    for _ in range(12):
+        try: r = s.ui('ui_get_operation_status')
+        except Exception as e: log('after reload', repr(e)[:120]); r = {}
+        if r.get('data') and not r['data'].get('running'): return
+        time.sleep(15)
+    raise SystemExit(f'{what} hung and the page did not come back after a reload: device offline')
+
+
+def keep_hung(s, sym, variant, before):
+    """What a hung generation had accepted stays in the browser's collection: save it and note it as this run's own, so that the next
+    round may empty the collection. The run itself has no <variant>.magics.json, so it is done again."""
+    try:
+        recs = xport(s, sym, os.path.join(HERE, 'collections', f'{sym}-{variant}{TAG}-hung.collection.json'), tries=2); old = {x['magicNumber'] for x in before}
+        new = [x['magicNumber'] for x in recs if x['magicNumber'] not in old]
+        json.dump(new, open(os.path.join(HERE, 'collections', f'{sym}-hung{time.strftime("%H%M%S")}.magics.json'), 'w')); log('kept from the hung run', sym, len(new), 'records')
+    except (Exception, SystemExit) as e: log('nothing saved from the hung run', sym, repr(e)[:200])
+
+
+def recalc(s, sym, out, again=True):
     U(s, 'ui_navigate', destination='collection')
     U(s, 'ui_click', target=f'load-collection-{slug(SERVER)}-{sym.lower()}-{PER.lower()}'); time.sleep(3)
     v = U(s, 'ui_inspect', view='state')['data']['values']
     if v.get('active-collection') != f'{SERVER} :: {sym} :: {PER}': raise SystemExit(f'active collection is {v.get("active-collection")!r}')
     if v.get('collection-resolve-correlations'): raise SystemExit('automatic correlation removal is ON: refusing to recalculate')
     ok(U(s, 'ui_click', target='recalculate-collection'), 'recalculate'); t0 = time.time(); time.sleep(3)
-    while time.time() - t0 < 1800:
-        U(s, 'ui_get_operation_status', wait_seconds=15)
+    last, since = None, time.time()
+    while True:
+        d, last, since, hung = moved(s, 'collection-recalculate-calculated', last, since)
+        if hung:   # never export a recalculation that did not finish: its records still hold the old window's figures
+            unstick(s, f'recalculation of {sym} ({last} done)')
+            if again: return recalc(s, sym, out, again=False)
+            raise SystemExit(f'recalculation of {sym} hung twice: nothing exported')
+        if time.time() - t0 > 5400: raise SystemExit(f'recalculation of {sym} hung for 90 minutes (device offline?): nothing exported')
         v = (U(s, 'ui_inspect', view='state').get('data') or {}).get('values')   # a dropped device answers without 'data'
         if v is None: time.sleep(20); continue
         if not v.get('collection-recalculate-running'): break
@@ -361,10 +412,11 @@ def years(s, syms):
                 n, t = recalc(s, sym, os.path.join(HERE, YDIR, f'{sym}-{y}.collection.json'))
                 log('year', y, sym, n, 'records', t, 's')
     finally:
-        horizon(s, 'train')
-        for sym in syms:
-            n, t = recalc(s, sym, os.path.join(HERE, YDIR, f'{sym}-train.collection.json'))
-            log('back to training', sym, n, 'records', t, 's')
+        horizon(s, 'train'); bad = []
+        for sym in syms:   # one market that hangs must not leave the others on the unseen year's figures
+            try: n, t = recalc(s, sym, os.path.join(HERE, YDIR, f'{sym}-train.collection.json')); log('back to training', sym, n, 'records', t, 's')
+            except (Exception, SystemExit) as e: bad.append(f'{sym}: {e}'); log('NOT back to training', sym, str(e)[:200])
+        if bad: raise SystemExit('still on the figures of another window: ' + '; '.join(bad))
 
 
 def empty(s, sym):

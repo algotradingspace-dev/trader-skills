@@ -46,7 +46,7 @@ bar-open strategies and real ticks for the rest. Percentages are pips summed ove
 | Trailing stop with bar-open entries | 89–106 % | allowed |
 | Trailing stop with a level entry | 36–73 % on some strategies, while a fixed stop of the same distance matched 89–102 % | refused |
 | ATR break-even | 74–88 % on one broker's data | refused |
-| Level entries (bands, round numbers) on real ticks | 59–185 % across strategies: entry and stop inside one bar, the same level filled on another bar | allowed, check in MetaTrader before trusting |
-| "Exit at Friday close" | the builder exits at the close of the bar that holds the exit time, the exported expert advisor at that bar's open (50 pips on one Friday) | allowed, check in MetaTrader |
+| Entries at a price level, real ticks, 14 entry points | too kind with a near target when the price comes back to the level (up to +5.9 pips a trade), too strict on breakouts with a close stop (up to −5) | one verdict each, `builder-vs-metatrader.md` section 2a |
+| "Exit at Friday close" | the builder exits at the close of the bar that holds the exit time, the exported expert advisor at that bar's open (50 pips on one Friday) | allowed; the difference is one bar on Friday, so read builder figures of strategies that hold over that hour as approximate |
 | ATR stops and targets | not rounded to the symbol's digits in the builder (a touch at the rounded level stops in MetaTrader only); changed 1 trade of 301 | allowed |
-| Bars stored with spread 0 (most bars on some raw-spread data) | the builder's entry price can sit several points from MetaTrader's on bar-open entries | compare entry prices in the fidelity check |
+| Bars stored with spread 0 (most bars on some raw-spread data) | the builder's entry price can sit several points from MetaTrader's on bar-open entries | allowed; expect entry prices a few points apart |

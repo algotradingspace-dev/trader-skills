@@ -28,10 +28,10 @@ still match; net profit, drawdown and position sizing do not, and the error move
 | Trailing stop | only with Bar Open entries (refused with level entries) | the builder moves it once per bar at the bar open; with an entry inside the bar the two drift apart |
 | ATR break-even | refused (`rules.REFUSED_FEATURES`) | its trigger is computed differently in the EA |
 | Grid averaging down | refused (`rules.REFUSED_FEATURES`) | the two open different grid positions and close the basket differently: 41 % of positions matched, opposite sign of the result |
-| Take profit (pips or ATR) or a price-level exit, with an entry that can fill on a pullback | refused | the builder books targets touched before the entry, section 2a |
-| Level entries other than Donchian upper band and higher round number, any level entry off H1, a price-level exit behind a level entry | only after a fidelity check | `rules.CHECKED_LEVEL_ENTRIES`, `rules.LEVEL_ENTRY_PERIODS`; on M15 and M5 0-27 % of the trades matched |
+| Entries at a price level inside the bar | one verdict per entry point, section 2a | all 14 entry points were compared (`rules.LEVEL_ENTRIES`) |
+| A price-level entry on M5, H4, D1 | refused | `rules.LEVEL_ENTRY_PERIODS` = H1, M30, M15 |
 | Max Spread protection | keep it, with the cap above the server's Minimum spread | an EA without it has no spread check at all; a cap under the builder's Minimum spread blocks every bar |
-| Anything not compared yet | only after a fidelity check (section 4) | `rules.UNVERIFIED_FEATURES` |
+| A new feature of a later builder version | add it to `rules.UNVERIFIED_FEATURES` until you compared it (section 4) | nothing is on the list today |
 
 - `rules.template_gate(document, run_config)` reads the composed generator document and refuses what does not match.
   `rules.strategy_match_issues(strategy)` does the same for one stored strategy, `rules.screen_items(...)` for a pool.
@@ -40,38 +40,55 @@ still match; net profit, drawdown and position sizing do not, and the error move
 - `rules.mt5_model(strategy)` picks the tester model: Open prices for bar-open entries with fixed stops; every tick
   based on real ticks for level entries, trailing stops and break-even.
 
-## 2a. Level entries: a target hit before the entry
+## 2a. Entries at a price level inside the bar
 
-When a bar opens beyond the entry level and pulls back to it, the builder checks the target against the whole bar's high
-and low, the part before the entry included. It then closes the trade as a winner in its entry bar.
+The builder knows a bar's open, high, low and close, not the order of prices inside it. For an entry at a price level that
+goes wrong in two ways:
 
-Example, long: the bar opens at 1.2695, the entry level is 1.2682, the target 1.2694. The price falls to the level and
-goes on to the stop. MetaTrader books the loss; the builder books the target, because the bar's high was above it.
+- **Too kind: a target touched before the entry.** Long: the bar opens at 1.2695, the entry level is 1.2682, the target
+  1.2694. The price falls to the level and goes on to the stop. MetaTrader books the loss; the builder books the target,
+  because the bar's high was above it. Losers look like winners, on every pair at once, so Multi Market does not catch it.
+- **Too strict: a stop touched before the entry.** Long: the bar opens below the level, dips, then breaks out. The builder
+  counts the dip as a stop-out although it came before the entry. What passes is real, but good ideas are thrown away.
 
-Measured on one Keltner strategy (GBPUSD H1, one year, target 1 ATR, real ticks): 126 trades with profit factor 1.67 in
-the builder, 125 trades with 0.85 in MetaTrader, 123 of them the same trades. Of the 74 same-bar targets among those, 43 had
-been touched only before the entry (17 of these lost in MetaTrader, 26 won later). Multi Market does not catch it: the error is the same on every pair.
+Measured on 297 tests of hand-built strategies (nothing generated or selected), all 14 entry points of the builder, EURUSD,
+GBPUSD and USDJPY, one year, the same imported data, MetaTrader on real ticks, about 100-270 trades a market, paired by bar and side.
+"Pips" is builder minus MetaTrader per paired trade (what `fidelity_compare.py` reports); an invented win is a target the builder books in the entry
+bar on a trade MetaTrader loses. Rule for "allowed": never more than about 1 pip a trade too kind; too strict is tolerated, since it only costs
+candidates. Two allowed cells miss a stricter reading: bar open with a near target on M5 and the Donchian upper band with a near target book up to 2.7 %
+and 2.4 % invented wins, without moving the average result by more than 0.4 pip in the builder's favour. Long side; shorts mirror it.
 
-`rules.py` sorts entry points by where the price can come from (long side; shorts mirror it):
+| Entry | No target | Near target (1 ATR) | What the skill does |
+|---|---|---|---|
+| Bar open | -0.1 to +0.2 | -0.1 to -0.7 (M5: up to 7 invented wins of 259, -0.2 to -0.4 in sum) | allowed with any stop, target and exit |
+| Donchian upper band | stop 1.5 ATR: -0.6 to -2.9; **3 ATR: -0.2 to +0.3** | -1.7 to -5.0 at 1.5 ATR; -0.9 to +0.3 and 0-6 invented wins at 3 ATR | allowed; a template needs a stop of at least 3 ATR |
+| Up fractal | stop 1.5 ATR: -2.1 to -4.1; 3 ATR: -1.3 to +0.3 | -3.0 to -4.9 at 1.5 ATR; -2.0 to -0.5 and 0-2 invented wins at 3 ATR | the same |
+| Bollinger, Envelopes, STARC upper band | stop 1.5 ATR: -0.1 to -2.8; 3 ATR: -0.3 to +0.6 | -2.0 to +0.7, 4-15 invented wins | the same, without a target |
+| Previous high | -0.5 to +0.7; only 84-95 % of the trades pair, and the unpaired ones make the builder look worse | -0.4 to +0.1 | allowed |
+| Previous low | the same | -0.4 to +0.1, but nearly all of these trades filled in the first hour of the session, after a quiet bar; a model of the price path says it grows later in the day and with a positive shift, which nobody measured | no target |
+| Previous close | -0.6 to -0.1 | -0.8 to +0.5 | allowed |
+| Previous open | the same | up to 2.5 % invented wins, nearly all after the first hour | no target |
+| Donchian lower band | -0.2 to +0.5 | **+2.2 to +5.9**, 28-38 invented wins | no target, or one of at least 3 ATR (-0.2 to +0.2) |
+| Keltner upper band | -0.3 to +0.4 | -0.4 to +1.9, 6-26 invented wins | no target, or one of at least 3 ATR (-0.3 to -0.8) |
+| Keltner, Bollinger lower band, down fractal, lower round number, moving average | -0.6 to +1.1 (USDJPY: moving average -2.4, Keltner -1.3) | **+0.6 to +5.0**, 13-48 invented wins | no target; one of 3 ATR does not cure it (Bollinger lower band and lower round number: +0.3 to +3.1; the others were not tried) |
+| Fixed Bands upper band | -0.1 to +0.9 | up to **+5.6**, 10-20 invented wins | no target |
+| Fixed Bands, STARC, Envelopes lower band | -1.6 to +0.3 (USDJPY: Fixed Bands -4.4) | not tested, same mechanism | no target |
+| Higher round number | **-6.4 to -9.9**, and -3.5 to -5.9 with a 3 ATR stop | -6.9 to -7.2 | refused in a template (the builder throws nearly everything away); a stored strategy may stay |
+| Price Move | upper side too strict: -1.9 to +0.5 on H1, down to -3.7 on M30 and -4.8 on M15; lower side: as little as 79 % paired | upper side the same; lower side up to **+3.2**, 54 invented wins | refused |
+| Anything else, a level shifted into the price (negative shift), an entry point whose side is left open (a pool, varying logic); not for previous close, previous open and moving average, which have no side | not in the test | | refused |
 
-| Side | Entry points | With a target |
-|---|---|---|
-| Bar | Bar Open | allowed |
-| Breakout: the level is always beyond the bar open | Donchian upper band | allowed, compared on H1 |
-| The same | Higher round number (shift not negative) | allowed by construction; compared on H1 without a target only |
-| Breakout, never compared | Previous High/Low upper band, Price Move upper band from the bar open | fidelity check first |
-| Pullback possible | Keltner, Bollinger, Envelopes, other bands, moving average, previous open/close, fractal; every lower band and lower round number; an entry point drawn from a pool; anything unknown | refused; without a target: fidelity check first |
-
-- `"fidelity"` does not lift the refusal, since the error is known. `"feature_match_exception": "<why>"` does.
-- `scripts/builder_deals.py` prints a warning when 10 % or more of the trades closed at the target in the entry bar
-  (`rules.same_bar_warning`; Keltner 60 %). It is a prompt to compare: a Donchian strategy with a trailing stop had 11 %, Bar Open ones up to 13 %. What decides
-  is `of_those_mt5_lost` in `scripts/match_trades.py`: 18 of 74 for Keltner, 0 of 33 for that Donchian one.
-- Stored strategies: `rules.screen_items` and `scripts/pool.py` leave out what is refused and only log `UNVERIFIED` for an
-  entry never compared (level entries off H1 included), so that the comparison itself can run; the pool file and the goal
-  report carry the mark. `pool.py --match-exception "<why>"` lets all of it in.
-- Break-even on a pullback entry has the same exposure in principle (a trigger touched before the entry); not measured.
-- When a builder version fixes it: repeat the comparison on a Keltner strategy, add `keltnerChannel` to
-  `rules.CHECKED_PULLBACK_ENTRIES` and set `rules.PULLBACK_TARGET_BUG = False`; other pullback entries then need their own check.
+- **No target** means: exit by time, stop, break-even in pips or an exit at an indicator level. Break-even and exits at a moving average or a
+  band were in the test: no invented wins, on USDJPY a little stricter.
+- **Periods.** Donchian upper band, Bollinger lower band, Keltner upper band, previous high and higher round number were repeated on M30 and M15 and err the same way or less there. On M5 as
+  little as 80 % of the trades paired: price-level entries are refused there, bar-open entries match on all four. Other periods were
+  never compared: price-level entries are refused.
+- The rules are one table, `rules.LEVEL_ENTRIES`; `pv2.py gen` refuses a template before it runs, `rules.screen_items` and
+  `scripts/pool.py` leave out stored strategies. `"feature_match_exception": "<why>"` (or `pool.py --match-exception`)
+  overrides it; `"fidelity"` does not, since the mismatch is known.
+- `scripts/builder_deals.py` prints a warning when an entry the rules refuse closed 10 % or more of its trades at the target in the entry bar, and
+  `scripts/match_trades.py` counts those MetaTrader lost (`of_those_mt5_lost`).
+- When a builder version fixes this: repeat the comparison (Keltner upper band with a 1 ATR target, Donchian upper band
+  with a 1.5 ATR stop, Donchian lower band with a 1 ATR target), then set `rules.PULLBACK_TARGET_BUG = False`.
 - `scripts/test_level_entries.py` holds the cases (`python3 -I`, no builder needed).
 
 ## 3. Costs: the builder's Symbol Settings must charge what your tester charges
@@ -113,7 +130,10 @@ tester's. Removing a custom record in Symbol Settings brings the original values
 a market with no measurement or with different costs. Exception: `"cost_exception": "<why>"` in the run config or
 `PV2_COST_EXCEPTION`. `preflight.py` flags the same in its report.
 
-## 4. Fidelity check: before a feature, a market type or a new broker is trusted
+## 4. Fidelity check: how a comparison is made
+
+The verdicts above come from this. You need it only for something `rules.py` has no verdict on, such as a new feature of the builder;
+until someone has done it, leave that feature out.
 
 Take 3 to 5 strategies, test them in MetaTrader on the **same data and window** as the builder, and compare trade by
 trade.
