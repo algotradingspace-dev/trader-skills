@@ -93,12 +93,16 @@ class Goal:
         for m, fam in fams:
             poolf = os.path.join(s.run_dir, f"{s.tag}.pool.{m.V}-{m.per}.json")
             cmd = ['python3', '-I', os.path.join(HERE, 'pool.py'), '--run', m.dir, '--is-to', s.g['cut'], '--out', poolf]
+            x = s.g.get('market_match_exception') or m.e.get('market_match_exception')
+            if x: cmd += ['--market-exception', str(x)]     # the goal kept crosses on purpose: so does the pool
+            x = (m.e.get('env') or {}).get('PV2_FEATURE_EXCEPTION')
+            if x: cmd += ['--match-exception', str(x)]      # generated under a written exception: the pool takes them under the same one
             for k in fam: cmd += ['--pick', f"{k}:{m.V}r1:{s.g['per_family']}"]
             subprocess.run(cmd, env=m.env)
             if os.path.exists(poolf): S += json.load(open(poolf))['strategies']
         pool = {'source': 'SBP, the builder\'s own backtests on the open Data Horizon', 'model': 'builder', 'strategies': S}
         json.dump(pool, open(os.path.join(s.run_dir, s.tag + '.pool.json'), 'w'))
-        out = SOLVER.solve(pool, s.g); json.dump(out, open(os.path.join(s.run_dir, s.tag + '.variants.json'), 'w'), indent=1, default=str)
+        out = SOLVER.solve(pool, s.g); out['unverified'] = {x['name']: x['unverified'] for x in S if x.get('unverified')}; json.dump(out, open(os.path.join(s.run_dir, s.tag + '.variants.json'), 'w'), indent=1, default=str)
         return out
     def report(s, states, out, why, waiting=()):
         g = s.g; ok = [v for v in out['variants'] if not v['misses']]
@@ -122,6 +126,7 @@ class Goal:
                 L.append(f"| {k} | " + ' | '.join(cells) + f" | {'yes' if r['family'] else (('skipped: ' + open(os.path.join(m.dir, 'collections', f'{k}.skipped')).read().strip()) if r['skipped'] else 'no')} |")
             L.append('')
         L += ['## Limits of these figures', '', '- They are the builder\'s backtests. Nothing here was checked in MetaTrader yet.',
+              *[f'- UNVERIFIED {n}: {w}. The builder was never seen to match MetaTrader on this: compare it first.' for n, w in (out.get('unverified') or {}).items()],
               '- Day results are closed trades by closing day: losses open inside a day are not in the worst-day figure.',
               '- A market that passes one round often fails the next: the share depends on the generator\'s seed. That is why a family needs every round.']
         open(os.path.join(s.run_dir, s.tag + '.report.md'), 'w').write('\n'.join(L) + '\n'); return ok

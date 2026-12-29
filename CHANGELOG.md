@@ -20,6 +20,12 @@
   their control tree is compared (`TOE_ALLOW_VERSION=1`).
 
 ### Changed
+- **sbp-app 0.4.1: no target on an entry that can fill on a pullback.** When a bar opens beyond the entry level and comes
+  back to it, the builder books a target the bar touched before the entry (Keltner entry, 1 ATR target: profit factor
+  1.67 in the builder, 0.85 in MetaTrader on the same trades). `pv2.py gen` refuses such templates and `pool.py`
+  such stored strategies; level entries never compared, or off H1, need a fidelity check; grid averaging down is refused; `builder_deals.py` warns
+  when many trades close at the target in their entry bar, `match_trades.py` counts those MetaTrader lost. New section 2a
+  in `references/builder-vs-metatrader.md` and `scripts/test_level_entries.py`.
 - **toe-app 0.2.0: the MetaTrader test, the tables, the portfolio and goal mode.** `mt5test.py` tests every export of
   a symbol on the unseen period in the MetaTrader 5 Strategy Tester (real ticks, one line per EA and broker, net per
   year), through `mt5run.py`: MetaTrader's own MCP server (`mcp`, `mcp:NAME` for one terminal per broker; it compiles
