@@ -32,9 +32,9 @@ Fill every line. Nothing here may change after the first result is seen; a chang
 - [ ] Data Horizon read back after leaving the page; Max data bars not cutting the window
 - [ ] account settings read back
 
-## 4. Fidelity check of the template → `fidelity/`
+## 4. Spot check of the template (optional) → `fidelity/`
 3–5 strategies, builder vs MetaTrader on the SAME training window, model per the strategy. Trades and net profit
-on both sides. Verdict: go / fix the template / stop.
+on both sides. A gap points at costs, spread or data window (`references/builder-vs-metatrader.md`).
 
 ## 5. Generation → `collections/`
 Per market: calculated, accepted, kept, seed; the exported collection file; how many distinct ideas.

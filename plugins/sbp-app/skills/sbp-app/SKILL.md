@@ -96,16 +96,16 @@ Do NOT use for:
    profit at one fixed rate for the whole history, so its money figures do not match. `pv2.py gen` refuses a cross
    without `market_match_exception`; `goal.py` leaves crosses out of a goal's markets and logs each one.
 12. **Only features that match.** Stops and targets in pips or ATR and break-even in pips are fine; a trailing stop
-   only with Bar Open entries; ATR break-even and grid averaging down are refused; anything not compared yet needs a
-   fidelity check first (3-5 strategies, trade by trade).
+   only with Bar Open entries; ATR break-even and grid averaging down are refused.
    Keep Max Spread protection on, with its cap above the market's Minimum spread.
-   **No target on an entry that can fill on a pullback** (Keltner, Bollinger, moving average, fractal, any lower band):
-   the builder books targets touched *before* the entry, so losers show up as winners. Enter at the bar open or, on H1,
-   at the Donchian upper band or higher round number; other level entries need the check first (section 2a).
-   `rules.template_gate` refuses the rest (`feature_match_exception`, or `fidelity` naming the check's result).
-   Level entries and "Exit at Friday close" match less well than bar-open entries (the builder exits at the close of
-   the bar holding the exit time, the expert advisor at its open): check them in MetaTrader before trusting a figure.
-   Aim at 1–2 % between builder and MetaTrader; under 95 % is a gap to explain before generating on it.
+   **Entries at a price level** were all compared with MetaTrader (297 tests, section 2a), and `rules.py` holds one verdict each:
+   enter at the bar open (any exit), or at the Donchian upper band or up fractal with a stop of at least 3 ATR, at the previous
+   high or at the previous close. Entries the price comes back to (Keltner, Bollinger, moving average, previous open, any lower band, previous low) go without a profit
+   target (Donchian lower and Keltner upper band: at least 3 ATR): the builder books targets touched *before* the entry, so losers show up as winners. Use H1, M30 or M15 (bar-open entries also M5).
+   `rules.template_gate` refuses the rest before anything runs and says what to use instead; the user has nothing to compare.
+   "Exit at Friday close" is off by one bar (the builder exits at the close of the bar holding the exit time, the expert
+   advisor at its open).
+   Against MetaTrader, bar-open entries are within about 0.7 pip a trade; allowed price-level entries are never more than about 1 pip a trade too kind.
    `rules.screen_items` / `rules.symbols_matching` apply the same checks before Multi Market, robustness or
    MetaTrader steps.
 13. **Builder costs = tester costs.** The builder's Symbol Settings (commission type and value, swaps, triple swap
@@ -212,15 +212,15 @@ One run = one template (one family of ideas) on one data cut, in its own folder 
 **2. Fidelity of the template (first use of a template).** The builder is a bar model: inside a bar it knows open,
 high, low, close and one spread. It checks stops and targets against the bar's range, moves a trailing stop once per
 bar at the bar open, and guesses the order when two levels sit inside one bar. Strategies whose result is made inside
-bars (level entries, tight targets, trailing stops) can look far better than MetaTrader pays; bar-open entries with
-fixed stop and target track it closely. So: generate for a few minutes, export 3–5 records, test them in MetaTrader on
+bars (level entries, tight targets, trailing stops) can look far better or far worse than MetaTrader pays; the gate (rule 12) already
+refuses the combinations measured to do so, and for what it lets through this step is a spot check of your data and costs, not a condition. So: generate for a few minutes, export 3–5 records, test them in MetaTrader on
 the **same training window** with the model from `references/metatrader-backtest.md`, with costs set equal first
 (rule 13), and compare **trade by trade** (`scripts/builder_deals.py` + `scripts/fidelity_compare.py`;
 `scripts/fidelity_variant.py` makes a variant with one feature changed): the share of trades both have (same side, same
 entry bar), the same exit bar, and the pips summed over the matched trades, builder / MetaTrader. `builder_deals.py` warns when
-10 % or more of the trades closed at their target in the entry bar: do this check before generating more of those. Go when the matched
-pips are within 1–2 % and the unmatched trades are few; under 95 %, find what causes it (a feature, an exit rule, a
-spread filter) and leave it out of the template, or stop. Net profit alone hides offsetting errors, and records picked
+a refused entry got many targets in its entry bar. Judge the
+difference in pips per matched trade, not in percent (a total near zero makes any percentage large): bar-open entries within about 0.7
+pip a trade, price-level entries within the range of their row in section 2a. Only a larger gap points at your costs, spread or data window. Net profit alone hides offsetting errors, and records picked
 for their builder profit carry the builder's luck; matched trades compare like with like.
 
 **3. Generate ideas, not numbers.**
@@ -369,11 +369,11 @@ pages, handles and state keys in `references/mcp-operation.md`.
 - **Retrying blindly after a timeout.** The app may have finished the job: read the state, then decide.
 - **Testing intrabar strategies on 1-minute OHLC** in MetaTrader, or bar-open strategies on anything but Open prices.
 - **Comparing totals only.** A month or year with no trades on one broker is a spread filter or missing history.
-- **Generating at scale on numbers nobody checked in MetaTrader** (skipping the fidelity step).
+- **Overriding a refusal** (`feature_match_exception`) to get more candidates: they are the ones MetaTrader does not repeat.
 - **Generating on a cross** (EURJPY, an index quoted in EUR on a USD account): its money figures do not match.
 - **Builder costs left at the server's original values.** A demo data server often charges no commission while
   your tester does; measure and set them before the first generation.
-- **A target on a pullback entry** (rule 12). The sign: many targets hit in the entry bar, or profit on every pair at once.
+- **A profit target on an entry the price comes back to** (rule 12). The sign: many targets hit in the entry bar, or profit on every pair at once.
 - **A trailing stop with a level entry**, or a Max Spread cap at or under the market's Minimum spread (it blocks
   every bar).
 - **A commission in % of notional**: the builder rounds the percentage to two decimals (0.0025 % becomes 0); set

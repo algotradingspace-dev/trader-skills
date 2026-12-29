@@ -54,7 +54,7 @@ def main():
         if (dom.get('market') or {}).get('server') != m['server']: raise SystemExit(f"history shows {dom.get('market')}, wanted {m}")
     os.makedirs(out, exist_ok=True); p = os.path.join(out, f'{magic}-{tag}.json'); json.dump(res, open(p, 'w'), indent=1)
     print('saved', p, '| deals', len(deals), '| applied magic', res['applied_magic'])
-    w = rules.same_bar_warning(deals)
+    w = rules.same_bar_warning(deals, res['strategy'])
     if w: print(w, flush=True)
 
 

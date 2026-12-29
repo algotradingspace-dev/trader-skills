@@ -126,7 +126,7 @@ class Goal:
                 L.append(f"| {k} | " + ' | '.join(cells) + f" | {'yes' if r['family'] else (('skipped: ' + open(os.path.join(m.dir, 'collections', f'{k}.skipped')).read().strip()) if r['skipped'] else 'no')} |")
             L.append('')
         L += ['## Limits of these figures', '', '- They are the builder\'s backtests. Nothing here was checked in MetaTrader yet.',
-              *[f'- UNVERIFIED {n}: {w}. The builder was never seen to match MetaTrader on this: compare it first.' for n, w in (out.get('unverified') or {}).items()],
+              *[f'- {n}: {w}. Its builder figures cannot be relied on.' for n, w in (out.get('unverified') or {}).items()],
               '- Day results are closed trades by closing day: losses open inside a day are not in the worst-day figure.',
               '- A market that passes one round often fails the next: the share depends on the generator\'s seed. That is why a family needs every round.']
         open(os.path.join(s.run_dir, s.tag + '.report.md'), 'w').write('\n'.join(L) + '\n'); return ok

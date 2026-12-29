@@ -33,14 +33,14 @@ def fails(r, a):
     if a.min_rdd and (b.get('returnToDrawdown') or 0) < a.min_rdd: why.append(f"return/drawdown {b.get('returnToDrawdown') or 0:.2f}")
     if not a.entry_hours_exception and not rules.entry_block_ok(r.get('strategy')): why.append('can enter 22:00-02:00')
     if not a.match_exception:
-        why += [f'does not match MetaTrader ({k})' for k, _ in rules.item_match_issues(r.get('strategy'), (r.get('dataId') or {}).get('symbol') or '')
+        why += [f'does not match MetaTrader ({k})' for k, _ in rules.item_match_issues(r.get('strategy'), (r.get('dataId') or {}).get('symbol') or '', periods=[(r.get('dataId') or {}).get('period')])
                 if not (k == 'cross' and a.market_exception)]
     return why
 
 def mark(r):
     """'' or what the reader must know: a known mismatch let in by an exception, or what was never compared with MetaTrader."""
     sym, per = (r.get('dataId') or {}).get('symbol') or '', (r.get('dataId') or {}).get('period')
-    return '; '.join([f'known mismatch, kept by exception ({k})' for k, _ in rules.item_match_issues(r.get('strategy'), sym)] + list(filter(None, [rules.item_unverified(r.get('strategy'), per)])))
+    return '; '.join([f'known mismatch, kept by exception ({k})' for k, _ in rules.item_match_issues(r.get('strategy'), sym, periods=[per])] + [f'never compared with MetaTrader: {w}' for w in [rules.item_unverified(r.get('strategy'))] if w])
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -72,7 +72,7 @@ def main():
             else: todo.append((sym, tag, coll, int(m))); unver.append((m, mark(byid[int(m)])))
     if skipped: print(f'{len(skipped)} records left out by the rules:', '; '.join(skipped[:20]), flush=True)
     for m, w in unver:
-        if w: print(f'UNVERIFIED {m}: {w}: compare with MetaTrader before using the pool', flush=True)
+        if w: print(f'NOTE {m}: {w}', flush=True)
     out = os.path.join(run, 'pool'); S = []; failed = []
     r = subprocess.run(['python3', '-I', os.path.join(HERE, 'pv2.py'), 'horizon', 'open'], env=env, capture_output=True, text=True)
     print('horizon open:', (r.stdout + r.stderr).strip().splitlines()[-1:] or r.returncode, flush=True)

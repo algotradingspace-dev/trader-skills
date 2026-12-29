@@ -11,7 +11,7 @@ minus MetaTrader), the pips summed over matched trades on each side and over eac
 differ by more than 2 pips, gross (profit before commission and swap) both sides and its ratio, commission, swap, net
 and profit factor. references/builder-vs-metatrader.md says how to read it.
 """
-import argparse, calendar, json, os, statistics, sys, time
+import argparse, json, os, statistics, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import match_trades as mtm
 from mt5_report import parse
@@ -41,7 +41,7 @@ def main():
     bt = [t for t in bt if inwin(t['open_time'])]; mt = [t for t in m['trades'] if inwin(t['open_time'])]
     bw = dict(b); bw['deals'] = [x for x in b['deals'] if inwin(time.strftime('%Y.%m.%d', time.gmtime(x['time'] / 1000)))]
     # match on the window's trades
-    key = lambda t: (t['side'], t['open_time'][:13] if per >= 60 else t['open_time'][:16])
+    key = lambda t: (t['side'], mtm.bar_start(t['open_time'], per))
     btr = [t for t in mtm.builder_trades(b, per) if inwin(t['open_time'])]
     pool = {}
     for t in btr: pool.setdefault(key(t), []).append(t)
@@ -49,8 +49,7 @@ def main():
     for t in mt:
         k = key(t)
         if pool.get(k): matched.append((pool[k].pop(0), t))
-    def bar(t):  # floor a 'YYYY.MM.DD HH:MM:SS' time to the start of its bar
-        e = calendar.timegm(time.strptime(t[:19], '%Y.%m.%d %H:%M:%S')); return e - e % (per * 60)
+    bar = lambda t: mtm.bar_start(t, per)
     same_exit = sum(1 for x, y in matched if bar(x['close_time']) == bar(y['close_time']))
     pip = float(a.pip) if a.pip else (0.01 if b['market']['symbol'].endswith('JPY') else 0.0001)
     mv = lambda t: (t['close_price'] - t['open_price']) * (1 if t['side'] == 'long' else -1) / pip
