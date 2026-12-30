@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- **ats 0.1.0: the Algo Trading Space MCP server** (`https://mcp.algotradingspace.com`, browser sign-in). The skill says
+  which tool answers what, runs a backtest on the user's own PC from the library to the comparison (price model from the
+  robot, a yes before anything is queued), compares a backtest with live trading, and lists the few tools that change
+  something. It has no trading tools. Needs Account Tracker Pro, and Backtest Manager Pro for the backtest tools.
 - **sqx-app 0.1.0: StrategyQuant X through its MCP server** (tested on SQX Pro build 145.3228). `scripts/gen.py` checks
   every build config against `assets/validated.json` (your copy of `validated.example.json`: the markets, building
   blocks, order types, exits and options that were compared with MetaTrader, plus PF >= 1.5, both sides and an entry

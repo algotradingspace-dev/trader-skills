@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ats": {
+      "type": "http",
+      "url": "https://mcp.algotradingspace.com"
+    }
+  }
+}

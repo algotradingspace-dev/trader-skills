@@ -61,6 +61,23 @@
       ]
     },
     {
+      "name": "ats",
+      "source": "./plugins/ats",
+      "description": "The Algo Trading Space (ATS) MCP server: ask about your MetaTrader accounts in the Account Tracker, run MetaTrader 5 backtests on your own PCs through the Backtest Manager, compare brokers and live trading, build portfolios, look up licences, orders, help articles and the MQL5 reference. Sign in through the browser; the server cannot place trades.",
+      "license": "MIT",
+      "category": "trading",
+      "keywords": [
+        "account-tracker",
+        "backtest-manager",
+        "backtesting",
+        "mcp",
+        "metatrader-5",
+        "mql5",
+        "portfolio",
+        "trading-journal"
+      ]
+    },
+    {
       "name": "metatrader-ai",
       "source": "./plugins/metatrader-ai",
       "description": "MetaTrader 5's AI features: its own MCP servers (terminal and MetaEditor) and built-in AI Assistant. Run Strategy Tester backtests and optimizations that tell the truth (always read the tester journal), pick the tick model from the strategy, write and compile Expert Advisors, and keep the AI away from real trades. Includes how to backtest a strategy properly in MetaTrader 5.",
