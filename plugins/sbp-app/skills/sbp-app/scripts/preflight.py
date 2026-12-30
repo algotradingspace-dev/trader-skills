@@ -29,14 +29,16 @@ def symbol_settings(s, server, sym):
     Right after a symbol change the page can show the new market name with the PREVIOUS symbol's digits and swaps, so
     it re-reads until two reads 3 s apart agree. Used by pv2.py gen (Max Spread against the Minimum spread, costs
     against the tester's), symbol_costs.py and main() below."""
-    s.ui('ui_navigate', destination='data-symbol-settings')
-    for o, v in (('market-server', server), ('market-symbol', sym)): s.ui('ui_set_option', option=o, value=v)
-    d = wait_idle(s); prev = None; dom = {}
-    for _ in range(10):
-        time.sleep(3); d = wait_idle(s); dom = d.get('domain') or {}
-        cur = json.dumps(dom.get('current'), sort_keys=True)
-        if cur == prev: break
-        prev = cur
+    for attempt in range(2):   # a short drop of the connection can leave the page on the last market: select once more
+        s.ui('ui_navigate', destination='data-symbol-settings')
+        for o, v in (('market-server', server), ('market-symbol', sym)): s.ui('ui_set_option', option=o, value=v)
+        d = wait_idle(s); prev = None; dom = {}
+        for _ in range(10):
+            time.sleep(3); d = wait_idle(s); dom = d.get('domain') or {}
+            cur = json.dumps(dom.get('current'), sort_keys=True)
+            if cur == prev: break
+            prev = cur
+        if (dom.get('market') or {}).get('symbol') == sym: break
     if (dom.get('market') or {}).get('symbol') != sym: raise SystemExit(f'Symbol Settings shows {dom.get("market")}, wanted {sym}')
     return dom.get('current') or {}, d
 

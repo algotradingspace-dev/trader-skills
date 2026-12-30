@@ -20,6 +20,10 @@
   their control tree is compared (`TOE_ALLOW_VERSION=1`).
 
 ### Changed
+- **sbp-app 0.5.1: no profit target on any entry the price can come back to, at any distance.** 0.5.0 allowed one of at least 3 ATR on the
+  Donchian lower and Keltner upper band, because it matched in hand-built tests. A generator searches for the bars where the builder is wrong: eight
+  of ten tests of generated strategies were more than 1 pip a trade too kind, up to 9.5. The up fractal and the previous close lose their target too. `preflight.py`
+  selects a market a second time when the page stayed on another one.
 - **sbp-app 0.5.0: a verdict for every entry point, nothing left to compare yourself.** All 14 entry points of the builder were
   compared with MetaTrader on real ticks (297 tests, three pairs, H1, part of them on M30, M15 and M5). `rules.LEVEL_ENTRIES` holds the result:
   bar-open entries match with any exit; breakouts (Donchian upper band, up fractal, upper bands of Bollinger, Envelopes and STARC) need a stop of at least 3 ATR in a

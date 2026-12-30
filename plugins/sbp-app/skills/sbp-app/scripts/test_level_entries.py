@@ -21,7 +21,7 @@ def strat(pid, logic, props=('atrTakeProfit',), form=None, exit_id='noIndicatorE
 
 UP, LOW, HIGH_N, LOW_N = 'Enter long at Upper Band', 'Enter long at Lower Band', 'Enter long at the higher round number', 'Enter long at the lower round number'
 FR_UP, FR_LOW, MA = 'Enter long at Up Fractal', 'Enter long at Down Fractal', 'Enter at Moving Average'
-KIND = [(b, l) for b in ('keltnerChannel', 'bollingerBands', 'envelopes', 'fixedBands', 'starcBands') for l in (UP, LOW)] + [('donchianChannel', LOW), ('previousHighLow', LOW), ('previousOpen', 'Enter at Previous Open'), ('fractal', FR_LOW), ('roundNumber', LOW_N), ('movingAverage', MA)]
+KIND = [(b, l) for b in ('keltnerChannel', 'bollingerBands', 'envelopes', 'fixedBands', 'starcBands') for l in (UP, LOW)] + [('donchianChannel', LOW), ('previousHighLow', LOW), ('previousOpen', 'Enter at Previous Open'), ('fractal', FR_LOW), ('fractal', FR_UP), ('previousClose', 'Enter at Previous Close'), ('roundNumber', LOW_N), ('movingAverage', MA)]
 
 
 class LevelEntries(unittest.TestCase):
@@ -40,13 +40,11 @@ class LevelEntries(unittest.TestCase):
             for t in ('takeProfit', 'atrTakeProfit'): self.refused(cfg(pid, l, (t,))); self.refused(strat(pid, l, (t,)))
             self.clean(cfg(pid, l, ())); self.clean(strat(pid, l, ())); self.clean(cfg(pid, l, ('breakEven',), exit_id='movingAverage')); self.clean(strat(pid, l, (), exit_id='bollingerBands'))
 
-    def test_wide_target(self):
-        for pid, l in (('donchianChannel', LOW), ('keltnerChannel', UP)):
-            self.clean(cfg(pid, l, target=3)); self.clean(strat(pid, l, target=3)); self.refused(cfg(pid, l, target=2.9)); self.refused(strat(pid, l, target=None)); self.refused(cfg(pid, l, ('takeProfit', 'atrTakeProfit'), target=3))
-        for pid, l in (('bollingerBands', LOW), ('roundNumber', LOW_N), ('movingAverage', MA), ('previousHighLow', LOW)): self.refused(cfg(pid, l, target=9)); self.refused(strat(pid, l, target=9))
+    def test_a_far_target_does_not_cure_a_pullback(self):
+        for pid, l in KIND: self.refused(cfg(pid, l, target=9)); self.refused(strat(pid, l, target=9)); self.refused(cfg(pid, l, ('takeProfit', 'atrTakeProfit'), target=9))
 
     def test_what_matches_metatrader_passes(self):
-        for pid, l in (('barOpen', 'Enter at Bar Open'), ('donchianChannel', UP), ('fractal', FR_UP), ('previousHighLow', UP), ('previousClose', 'x')):
+        for pid, l in (('barOpen', 'Enter at Bar Open'), ('donchianChannel', UP), ('previousHighLow', UP)):
             self.clean(cfg(pid, l)); self.clean(strat(pid, l)); self.clean(cfg(pid, l, ())); self.clean(cfg(pid, l, exit_id='donchianChannel'))
 
     def test_close_stop_only_matters_to_templates(self):
@@ -68,7 +66,7 @@ class LevelEntries(unittest.TestCase):
         self.refused(cfg('previousHighLow', UP, values={'shift': -50}), 'levelEntry'); self.clean(cfg('previousHighLow', UP, values={'shift': -50}, fields={'shift': {'kind': 'fixed', 'value': 0}}))
 
     def test_varying_logic_and_pools(self):
-        self.refused(cfg('donchianChannel', [UP, LOW], logic_kind='choice')); self.clean(cfg('donchianChannel', [UP], logic_kind='choice')); self.clean(cfg('donchianChannel', [UP, LOW], logic_kind='choice', target=3))
+        self.refused(cfg('donchianChannel', [UP, LOW], logic_kind='choice')); self.clean(cfg('donchianChannel', [UP], logic_kind='choice')); self.refused(cfg('donchianChannel', [UP, LOW], logic_kind='choice', target=9)); self.clean(cfg('donchianChannel', [UP, LOW], (), logic_kind='choice'))
         self.refused(cfg(None, None, pools={'entryPoint': {'mode': 'only', 'ids': ['barOpen', 'bollingerBands']}}), 'levelEntry')      # a pool leaves the side open
         self.clean(cfg(None, None, pools={'entryPoint': {'mode': 'only', 'ids': ['barOpen']}})); self.refused(cfg(None, None, pools={'entryPoint': {'mode': 'except', 'ids': ['fractal']}}), 'levelEntry')
 
@@ -77,7 +75,7 @@ class LevelEntries(unittest.TestCase):
     def test_gate_and_exceptions(self):
         c = cfg('keltnerChannel', UP)
         with self.assertRaises(SystemExit) as e: rules.template_gate(c, {})
-        self.assertIn('Leave the target out', str(e.exception)); self.assertIn('at least 3 ATR', str(e.exception))
+        self.assertIn('Leave the target out', str(e.exception)); self.assertIn('at any distance', str(e.exception))
         with self.assertRaises(SystemExit): rules.template_gate(c, {'fidelity': 'x.json'})     # a file name does not lift a known mismatch
         rules.template_gate(c, {'feature_match_exception': 'reproducing the bug'})
         with self.assertRaises(SystemExit): rules.template_gate(cfg('donchianChannel', UP, stop=1.5), {})
