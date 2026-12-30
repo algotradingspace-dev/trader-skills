@@ -1,0 +1,21 @@
+{
+  "name": "ats",
+  "description": "The Algo Trading Space (ATS) MCP server: ask about your MetaTrader accounts in the Account Tracker, run MetaTrader 5 backtests on your own PCs through the Backtest Manager, compare them with live trading, build portfolios, and look up licences, orders, help articles and the MQL5 reference.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Algo Trading Space",
+    "url": "https://algotradingspace.com"
+  },
+  "homepage": "https://github.com/algotradingspace-dev/trader-skills/tree/main/plugins/ats",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "metatrader-5",
+    "backtesting",
+    "trading-journal",
+    "account-tracker",
+    "backtest-manager",
+    "portfolio",
+    "mql5"
+  ]
+}
