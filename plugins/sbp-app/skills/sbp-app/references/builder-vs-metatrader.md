@@ -62,14 +62,14 @@ and 2.4 % invented wins, without moving the average result by more than 0.4 pip 
 |---|---|---|---|
 | Bar open | -0.1 to +0.2 | -0.1 to -0.7 (M5: up to 7 invented wins of 259, -0.2 to -0.4 in sum) | allowed with any stop, target and exit |
 | Donchian upper band | stop 1.5 ATR: -0.6 to -2.9; **3 ATR: -0.2 to +0.3** | -1.7 to -5.0 at 1.5 ATR; -0.9 to +0.3 and 0-6 invented wins at 3 ATR | allowed; a template needs a stop of at least 3 ATR |
-| Up fractal | stop 1.5 ATR: -2.1 to -4.1; 3 ATR: -1.3 to +0.3 | -3.0 to -4.9 at 1.5 ATR; -2.0 to -0.5 and 0-2 invented wins at 3 ATR | the same |
-| Bollinger, Envelopes, STARC upper band | stop 1.5 ATR: -0.1 to -2.8; 3 ATR: -0.3 to +0.6 | -2.0 to +0.7, 4-15 invented wins | the same, without a target |
+| Up fractal | stop 1.5 ATR: -2.1 to -4.1; 3 ATR: -1.3 to +0.3 | -3.0 to -4.9 at 1.5 ATR; -2.0 to -0.5 and 0-2 invented wins at 3 ATR | the same, without a target (price can already be above the fractal) |
+| Bollinger, Envelopes, STARC upper band | stop 1.5 ATR: -0.1 to -2.8; 3 ATR: -0.3 to +0.6 | -2.0 to +0.7, 4-15 invented wins | the same as the up fractal |
 | Previous high | -0.5 to +0.7; only 84-95 % of the trades pair, and the unpaired ones make the builder look worse | -0.4 to +0.1 | allowed |
 | Previous low | the same | -0.4 to +0.1, but nearly all of these trades filled in the first hour of the session, after a quiet bar; a model of the price path says it grows later in the day and with a positive shift, which nobody measured | no target |
-| Previous close | -0.6 to -0.1 | -0.8 to +0.5 | allowed |
+| Previous close | -0.6 to -0.1 | -0.8 to +0.5 | no target (a bar that opens a little away can run first and come back) |
 | Previous open | the same | up to 2.5 % invented wins, nearly all after the first hour | no target |
-| Donchian lower band | -0.2 to +0.5 | **+2.2 to +5.9**, 28-38 invented wins | no target, or one of at least 3 ATR (-0.2 to +0.2) |
-| Keltner upper band | -0.3 to +0.4 | -0.4 to +1.9, 6-26 invented wins | no target, or one of at least 3 ATR (-0.3 to -0.8) |
+| Donchian lower band | -0.2 to +0.5 | **+2.2 to +5.9**, 28-38 invented wins | no target; 3 ATR gave -0.2 to +0.2 here and up to +9.5 on generated strategies, see below |
+| Keltner upper band | -0.3 to +0.4 | -0.4 to +1.9, 6-26 invented wins | no target; 3 ATR gave -0.3 to -0.8 here |
 | Keltner, Bollinger lower band, down fractal, lower round number, moving average | -0.6 to +1.1 (USDJPY: moving average -2.4, Keltner -1.3) | **+0.6 to +5.0**, 13-48 invented wins | no target; one of 3 ATR does not cure it (Bollinger lower band and lower round number: +0.3 to +3.1; the others were not tried) |
 | Fixed Bands upper band | -0.1 to +0.9 | up to **+5.6**, 10-20 invented wins | no target |
 | Fixed Bands, STARC, Envelopes lower band | -1.6 to +0.3 (USDJPY: Fixed Bands -4.4) | not tested, same mechanism | no target |
@@ -77,8 +77,16 @@ and 2.4 % invented wins, without moving the average result by more than 0.4 pip 
 | Price Move | upper side too strict: -1.9 to +0.5 on H1, down to -3.7 on M30 and -4.8 on M15; lower side: as little as 79 % paired | upper side the same; lower side up to **+3.2**, 54 invented wins | refused |
 | Anything else, a level shifted into the price (negative shift), an entry point whose side is left open (a pool, varying logic); not for previous close, previous open and moving average, which have no side | not in the test | | refused |
 
+- **A far target is no cure once a generator chooses.** The table is about hand-built strategies, which meet the bad bars by chance. A
+  generator is paid for finding them. Ten tests of five generated strategies (Donchian lower band, 3 ATR target, a MACD, directional or
+  moving average filter, H1, Dec 2023 - Nov 2024, real ticks): MetaTrader's trades were nearly all in the builder too (92-100 %), yet eight of ten
+  were more than 1 pip a trade too kind, up to +9.5 and 4.5 on average; the builder's profit factor was higher in all ten (1.0-4.0 against 0.2-2.8).
+  One trade in four was a target booked in the entry bar, most of them in the bar of the 15:30 US releases, and those explain the whole gap; the hand-built
+  strategy with the same entry and target had one or two of them in 250 trades. So "no target" holds at any distance, for every entry where price can already be past the level when the bar opens.
+- **Breakouts lose to news fills.** On news MetaTrader fills well past the level (7 of 250 trades by about 14 pips each on GBPUSD H1), with or without a target;
+  on average that stays under 0.35 pip. Compared on hand-built breakouts only: read a generated one's trades in MetaTrader before relying on it.
 - **No target** means: exit by time, stop, break-even in pips or an exit at an indicator level. Break-even and exits at a moving average or a
-  band were in the test: no invented wins, on USDJPY a little stricter.
+  band were in the test: no invented wins, on USDJPY a little stricter (on a price-level entry the builder never uses such an exit in the entry bar).
 - **Periods.** Donchian upper band, Bollinger lower band, Keltner upper band, previous high and higher round number were repeated on M30 and M15 and err the same way or less there. On M5 as
   little as 80 % of the trades paired: price-level entries are refused there, bar-open entries match on all four. Other periods were
   never compared: price-level entries are refused.

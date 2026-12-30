@@ -145,31 +145,34 @@ UNVERIFIED_FEATURES = {}   # add a feature here until a fidelity check has compa
 # USDJPY, one year, real ticks, all 14 entry points of the builder. The builder does not know the order of prices inside a bar, so it errs two ways:
 #   too kind    when the price comes back to a level (bands around an average, any lower band, the lower round number), a target the bar
 #               touched before the entry is booked as a win: up to +6 pips a trade with a 1 ATR target, 4-54 invented wins a market and year.
-#               What looks profitable then loses in MetaTrader. Refused.
+#               What looks profitable then loses in MetaTrader. Refused at ANY distance: a 3 ATR target matched in hand-built tests (0-2 invented wins
+#               in 250 trades), but a generator searches for the bars where the error pays. 10 generated strategies (Donchian lower band, 3 ATR target,
+#               an indicator filter; 30 Dec 2026): 8 were more than 1 pip a trade too kind, up to 9.5, 4.5 on average.
+#               So the target goes wherever price can already be past the level at the bar's open, the up fractal and the previous close included.
 #   too strict  on a breakout with a close stop, a dip before the entry is booked as a stop-out: up to -5 pips a trade with a
 #               1.5 ATR stop. What passes is real, but good ideas are thrown away. Templates need a stop of at least 3 ATR.
-# LEVEL_ENTRIES: (entry point, side) -> (target, stop). target: 'any', 'no', or the smallest ATR multiple that matched; stop: 'any', 'wide', or 'blind' (too strict
+# LEVEL_ENTRIES: (entry point, side) -> (target, stop). target: 'any' or 'no'; stop: 'any', 'wide', or 'blind' (too strict
 # with a wide stop too: useless to generate with, harmless in a stored strategy). 'no match' refuses the entry altogether. Shorts mirror longs.
 PULLBACK_TARGET_BUG = True     # set to False when a builder version fixes both, after repeating the comparison (references/builder-vs-metatrader.md, 2a)
 WIDE_STOP_ATR = 3.0
 BAR_POINTS = ('barOpen', 'barClose')
 LEVEL_ENTRIES = {
-    ('donchianChannel', 'upper'): ('any', 'wide'), ('donchianChannel', 'lower'): (3.0, 'any'),
+    ('donchianChannel', 'upper'): ('any', 'wide'), ('donchianChannel', 'lower'): ('no', 'any'),
     ('bollingerBands', 'upper'): ('no', 'wide'), ('bollingerBands', 'lower'): ('no', 'any'),
-    ('keltnerChannel', 'upper'): (3.0, 'any'), ('keltnerChannel', 'lower'): ('no', 'any'),
+    ('keltnerChannel', 'upper'): ('no', 'any'), ('keltnerChannel', 'lower'): ('no', 'any'),
     ('envelopes', 'upper'): ('no', 'wide'), ('envelopes', 'lower'): ('no', 'any'),
     ('starcBands', 'upper'): ('no', 'wide'), ('starcBands', 'lower'): ('no', 'any'),
     ('fixedBands', 'upper'): ('no', 'any'), ('fixedBands', 'lower'): ('no', 'any'),
-    ('fractal', 'upper'): ('any', 'wide'), ('fractal', 'lower'): ('no', 'any'),
+    ('fractal', 'upper'): ('no', 'wide'), ('fractal', 'lower'): ('no', 'any'),
     ('previousHighLow', 'upper'): ('any', 'any'), ('previousHighLow', 'lower'): ('no', 'any'),
-    ('previousClose', ''): ('any', 'any'), ('previousOpen', ''): ('no', 'any'), ('movingAverage', ''): ('no', 'any'),
+    ('previousClose', ''): ('no', 'any'), ('previousOpen', ''): ('no', 'any'), ('movingAverage', ''): ('no', 'any'),
     ('roundNumber', 'upper'): ('any', 'blind'), ('roundNumber', 'lower'): ('no', 'any'),
     ('priceMove', 'upper'): 'no match', ('priceMove', 'lower'): 'no match',
 }
 SIDES = (('upper', ('upper band', 'up fractal', 'higher round number')), ('lower', ('lower band', 'down fractal', 'lower round number')))
 ONE_LEVEL = ('movingAverage', 'previousClose', 'previousOpen')
 LEVEL_ENTRY_PERIODS = ('H1', 'M30', 'M15')      # M5: as little as 80 % of the trades paired, exits differ; other periods were never compared
-USE_INSTEAD = 'Enter at the bar open, or at the Donchian upper band or up fractal with a stop of at least 3 ATR'
+USE_INSTEAD = 'Enter at the bar open, or at the Donchian upper band with a stop of at least 3 ATR'
 SAME_BAR_TARGET_WARN = 0.10   # share of trades closed at the target in their entry bar: a prompt to look, not a verdict
 
 
@@ -218,8 +221,8 @@ def _strategy_point(strategy, slot):
 
 def _level_entry_issues(entries, features, template):
     """[(what, why)] refused among the possible entry points of a config or a strategy. features: {id: {field: lowest value}}."""
-    out, near = [], {}
-    targets = {k: _number((features[k] or {}).get('multiplier')) if k == 'atrTakeProfit' else None for k in ('takeProfit', 'atrTakeProfit') if k in features}
+    out, near = [], set()
+    targets = any(k in features for k in ('takeProfit', 'atrTakeProfit'))
     # the closest stop it can have, in ATR: None = not known (a stop in pips), inf = no stop at all
     stop = None if 'stopLoss' in features else _number((features['atrStopLoss'] or {}).get('multiplier')) if 'atrStopLoss' in features else float('inf')
     for pid, logic, fields in entries:
@@ -231,15 +234,14 @@ def _level_entry_issues(entries, features, template):
             out.append(('levelEntry', f'an entry that was never compared with MetaTrader ({pid}: {logic or "logic left open"}, or a shift that may be negative). {USE_INSTEAD}')); continue
         if not PULLBACK_TARGET_BUG: continue
         target, width = v
-        if targets and target != 'any' and (target == 'no' or any(m is None or m < target for m in targets.values())): near[name] = target
+        if targets and target == 'no': near.add(name)
         if template and width == 'blind': out.append(('blindEntry', f'an entry at {name}: the builder books stop-outs MetaTrader does not have (-3 to -10 pips a trade, wide stops included) and throws good strategies away. {USE_INSTEAD}'))
         if template and width == 'wide' and (stop is None or stop < WIDE_STOP_ATR):
             out.append(('closeStop', f'an entry at {name} with a stop that can be closer than {WIDE_STOP_ATR:g} ATR: the builder books dips before the entry as stop-outs '
                         f'(up to -5 pips a trade at 1.5 ATR) and throws good strategies away. Set the ATR stop\'s lowest multiplier to {WIDE_STOP_ATR:g}'))
     if near:
-        ok = [f'{n}: at least {t:g} ATR' for n, t in near.items() if t != 'no']
         out.append(('pullbackTarget', f"a profit target with an entry the price can come back to ({', '.join(sorted(near))}): the builder books targets the bar touched before the entry "
-                    "(4-54 invented wins a market and year, up to +6 pips a trade). Leave the target out and exit by time, stop, break-even or an indicator level" + (f" (or use a wide one, {'; '.join(ok)})" if ok else '')))
+                    "(near targets: 4-54 invented wins a market and year; generated strategies with a far one: up to +9.5 pips a trade). Leave the target out, at any distance, and exit by time, stop, break-even or an indicator level"))
     return out
 
 

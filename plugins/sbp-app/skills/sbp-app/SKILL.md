@@ -99,9 +99,9 @@ Do NOT use for:
    only with Bar Open entries; ATR break-even and grid averaging down are refused.
    Keep Max Spread protection on, with its cap above the market's Minimum spread.
    **Entries at a price level** were all compared with MetaTrader (297 tests, section 2a), and `rules.py` holds one verdict each:
-   enter at the bar open (any exit), or at the Donchian upper band or up fractal with a stop of at least 3 ATR, at the previous
-   high or at the previous close. Entries the price comes back to (Keltner, Bollinger, moving average, previous open, any lower band, previous low) go without a profit
-   target (Donchian lower and Keltner upper band: at least 3 ATR): the builder books targets touched *before* the entry, so losers show up as winners. Use H1, M30 or M15 (bar-open entries also M5).
+   enter at the bar open (any exit), at the Donchian upper band with a stop of at least 3 ATR, or at the previous
+   high. Entries the price can come back to (Keltner, Bollinger, moving average, fractals, previous open and close, any lower band, previous low) go without a profit
+   target at any distance (a generator finds the bars where even a far one is wrong): the builder books targets touched *before* the entry, so losers show up as winners. Use H1, M30 or M15 (bar-open entries also M5).
    `rules.template_gate` refuses the rest before anything runs and says what to use instead; the user has nothing to compare.
    "Exit at Friday close" is off by one bar (the builder exits at the close of the bar holding the exit time, the expert
    advisor at its open).
